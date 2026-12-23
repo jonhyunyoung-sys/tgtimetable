@@ -12,6 +12,7 @@ import {
 } from '../../shared/types.ts';
 import {
   buildLessonConflictMap,
+  checkLessonPlacement,
   formatMinutes,
   getLessonInterval,
   parseTimeToMinutes,
@@ -25,6 +26,7 @@ interface TimelineViewProps {
   onEditLesson: (lesson: Lesson) => void;
   onAddAtRoom: (day: DayOfWeek, roomId: RoomId, subject: SubjectType) => void;
   onMoveLessonRoom: (lessonId: string, roomId: RoomId, summary: string) => void;
+  onBlockedAction: (message: string) => void;
   onAutoAssign: () => void;
 }
 
@@ -125,6 +127,7 @@ export function TimelineView({
   onEditLesson,
   onAddAtRoom,
   onMoveLessonRoom,
+  onBlockedAction,
   onAutoAssign,
 }: TimelineViewProps) {
   const [filter, setFilter] = useState<'all' | 'science' | 'pe'>('all');
@@ -221,6 +224,14 @@ export function TimelineView({
     setDragLessonId(null);
     setDragOverColId(null);
     if (!lesson || lesson.roomId === targetRoomId) return;
+    if (targetRoomId !== null) {
+      const candidate: Lesson = { ...lesson, roomId: targetRoomId };
+      const check = checkLessonPlacement(state, [candidate], [lesson.id]);
+      if (!check.ok) {
+        onBlockedAction(`배정 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`);
+        return;
+      }
+    }
     const tName = teacherMap.get(lesson.teacherId)?.name ?? '';
     onMoveLessonRoom(
       lesson.id,

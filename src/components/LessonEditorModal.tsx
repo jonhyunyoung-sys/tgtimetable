@@ -9,9 +9,15 @@ import {
   PERIODS,
   RoomId,
   SubjectType,
+  TimeBlock,
   TimetableState,
 } from '../../shared/types.ts';
-import { getLessonInterval, getRoomAvailability } from '../../shared/conflicts.ts';
+import {
+  checkLessonPlacement,
+  getBusyClassesAtTime,
+  getLessonInterval,
+  getRoomAvailability,
+} from '../../shared/conflicts.ts';
 
 export interface LessonEditorDraft {
   existingLesson?: Lesson;
@@ -21,6 +27,7 @@ export interface LessonEditorDraft {
   grade?: GradeNumber;
   roomId?: RoomId;
   defaultDoubleBlock?: boolean;
+  targetBlock?: TimeBlock;
 }
 
 interface LessonEditorModalProps {
@@ -107,6 +114,63 @@ export function LessonEditorModal({
     return new Map(list.map((a) => [a.room.id, a]));
   }, [state, doubleBlock, day, grade, period, teacherId, classLabel]);
 
+  const activeTargetBlock =
+    draft.targetBlock && period === draft.targetBlock.period ? draft.targetBlock : undefined;
+
+  const isGradeInTargetLunch = Boolean(activeTargetBlock?.lunchGrades.includes(grade));
+
+  const excludeIds = useMemo(() => (existing ? [existing.id] : []), [existing]);
+
+  const busyClasses = useMemo(
+    () => getBusyClassesAtTime(state, day, grade, period, excludeIds),
+    [state, day, grade, period, excludeIds],
+  );
+
+  const nextBusyClasses = useMemo(() => {
+    if (existing || !doubleBlock || period >= 6) return null;
+    return getBusyClassesAtTime(state, day, grade, period + 1, []);
+  }, [state, existing, doubleBlock, day, grade, period]);
+
+  const placementCheck = useMemo(() => {
+    const cleanedClass = classLabel.trim() || `${grade}-1`;
+    const parsedGrade = parseInt(cleanedClass.split('-')[0], 10);
+    const finalGrade: GradeNumber =
+      parsedGrade >= 1 && parsedGrade <= 6 ? (parsedGrade as GradeNumber) : grade;
+
+    const first: Lesson = {
+      id: existing?.id ?? '__draft_1__',
+      teacherId,
+      day,
+      period,
+      grade: finalGrade,
+      classLabel: cleanedClass,
+      subject,
+      roomId,
+      note: note.trim() || undefined,
+    };
+
+    const candidates: Lesson[] =
+      !existing && doubleBlock && period < 6
+        ? [first, { ...first, id: '__draft_2__', period: period + 1 }]
+        : [first];
+
+    return checkLessonPlacement(state, candidates, excludeIds, activeTargetBlock);
+  }, [
+    state,
+    existing,
+    teacherId,
+    day,
+    period,
+    grade,
+    classLabel,
+    subject,
+    roomId,
+    note,
+    doubleBlock,
+    excludeIds,
+    activeTargetBlock,
+  ]);
+
   const handleGradeChange = (newGrade: GradeNumber) => {
     setGrade(newGrade);
     if (!classLabel.startsWith(`${newGrade}-`)) {
@@ -122,6 +186,7 @@ export function LessonEditorModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!placementCheck.ok) return;
     const cleanedClass = classLabel.trim() || `${grade}-1`;
     const parsedGrade = parseInt(cleanedClass.split('-')[0], 10);
     const finalGrade: GradeNumber =
@@ -239,20 +304,42 @@ export function LessonEditorModal({
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">학년</label>
               <div className="grid grid-cols-6 gap-1">
-                {GRADES.map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => handleGradeChange(g)}
-                    className={`rounded-lg py-1.5 text-xs font-bold transition ${
-                      grade === g
-                        ? 'bg-slate-900 text-white'
-                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    {g}
-                  </button>
-                ))}
+                {GRADES.map((g) => {
+                  const isLunchBlocked = Boolean(activeTargetBlock?.lunchGrades.includes(g));
+                  const gLunch = state.schedules[g]?.lunch;
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => handleGradeChange(g)}
+                      title={
+                        isLunchBlocked && gLunch
+                          ? `${g}학년 점심시간(${gLunch.start}~${gLunch.end}) — 이 시간대 배정 불가`
+                          : `${g}학년`
+                      }
+                      className={`flex flex-col items-center justify-center rounded-lg py-1 text-xs font-bold transition ${
+                        grade === g
+                          ? isLunchBlocked
+                            ? 'bg-rose-600 text-white ring-1 ring-rose-700'
+                            : 'bg-slate-900 text-white'
+                          : isLunchBlocked
+                            ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                            : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="leading-tight">{g}</span>
+                      {isLunchBlocked && (
+                        <span
+                          className={`text-[8.5px] font-extrabold leading-none ${
+                            grade === g ? 'text-rose-100' : 'text-amber-700'
+                          }`}
+                        >
+                          점심
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div>
@@ -280,18 +367,37 @@ export function LessonEditorModal({
             </span>
             {classOptions.map((opt) => {
               const active = classLabel.trim() === opt;
+              const busy = busyClasses.get(opt) ?? nextBusyClasses?.get(opt);
               return (
                 <button
                   key={opt}
                   type="button"
                   onClick={() => setClassLabel(opt)}
-                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
+                  title={
+                    busy
+                      ? `${opt}반은 이미 ${busy.roomName}(${busy.teacherName}, ${busy.startStr}~${busy.endStr})에 배정됨 — 중복 배정 불가`
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-0.5 rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
                     active
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-white'
+                      ? busy
+                        ? 'border-rose-600 bg-rose-600 text-white'
+                        : 'border-slate-900 bg-slate-900 text-white'
+                      : busy
+                        ? 'border-rose-300 bg-rose-50 text-rose-700 hover:border-rose-400 hover:bg-rose-100'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-white'
                   }`}
                 >
-                  {opt}
+                  <span>{opt}</span>
+                  {busy && (
+                    <span
+                      className={`rounded px-0.5 text-[8.5px] font-extrabold leading-tight ${
+                        active ? 'bg-white/25 text-white' : 'bg-rose-200/80 text-rose-800'
+                      }`}
+                    >
+                      타실
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -299,8 +405,8 @@ export function LessonEditorModal({
 
           {/* Computed real-clock timing banner */}
           <div
-            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${
-              interval.outOfBounds
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+              interval.outOfBounds || isGradeInTargetLunch
                 ? 'border-rose-200 bg-rose-50 text-rose-800'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
             }`}
@@ -317,6 +423,16 @@ export function LessonEditorModal({
                 <span className="ml-1.5 rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
                   {interval.afterLunch ? '점심 후' : '점심 전'}
                 </span>
+                {activeTargetBlock && (
+                  <span className="ml-1.5 rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700">
+                    선택 블럭: {activeTargetBlock.rangeLabel}
+                  </span>
+                )}
+                {isGradeInTargetLunch && sched?.lunch && (
+                  <span className="ml-1.5 rounded bg-rose-600 px-1.5 py-0.5 text-[10.5px] font-bold text-white">
+                    점심 {sched.lunch.start}~{sched.lunch.end}
+                  </span>
+                )}
               </div>
             </div>
             {interval.outOfBounds && (
@@ -325,6 +441,30 @@ export function LessonEditorModal({
               </span>
             )}
           </div>
+
+          {/* Placement validation banner */}
+          {!placementCheck.ok ? (
+            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
+              <div className="flex items-center gap-1.5 font-extrabold">
+                <XCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                배정 불가 ({placementCheck.blocking.length}건)
+              </div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] leading-snug text-rose-800">
+                {placementCheck.blocking.map((c) => (
+                  <li key={c.id}>
+                    <strong>{c.message}</strong>: {c.detail}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : placementCheck.warnings.length > 0 ? (
+            <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] font-semibold text-amber-900">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>
+                주의: {placementCheck.warnings[0].message} ({placementCheck.warnings[0].detail}) — 저장 가능
+              </span>
+            </div>
+          ) : null}
 
           {/* Double block toggle when adding */}
           {!existing && period < 6 && (
@@ -516,9 +656,16 @@ export function LessonEditorModal({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800"
+                disabled={!placementCheck.ok}
+                className="rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
               >
-                {existing ? '저장' : doubleBlock && period < 6 ? '연강 배정' : '배정'}
+                {!placementCheck.ok
+                  ? '배정 불가'
+                  : existing
+                    ? '저장'
+                    : doubleBlock && period < 6
+                      ? '연강 배정'
+                      : '배정'}
               </button>
             </div>
           </div>

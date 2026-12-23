@@ -11,6 +11,7 @@ import {
 } from '../../shared/types.ts';
 import {
   buildLessonConflictMap,
+  checkLessonPlacement,
   getLessonInterval,
   isOffsetGradePeriod,
 } from '../../shared/conflicts.ts';
@@ -22,6 +23,7 @@ interface TeacherGridViewProps {
   currentUserId: string;
   onClickCell: (teacherId: string, day: DayOfWeek, period: number, existing?: Lesson, defaultDouble?: boolean) => void;
   onSwapOrMove: (sourceLessonId: string, targetTeacherId: string, targetDay: DayOfWeek, targetPeriod: number, summary: string) => void;
+  onBlockedAction: (message: string) => void;
   onAutoAssign: () => void;
   onAddTeacher: () => void;
 }
@@ -33,6 +35,7 @@ export function TeacherGridView({
   currentUserId,
   onClickCell,
   onSwapOrMove,
+  onBlockedAction,
   onAutoAssign,
   onAddTeacher,
 }: TeacherGridViewProps) {
@@ -260,6 +263,34 @@ export function TeacherGridView({
                                   dragSource.day === d &&
                                   dragSource.period === p
                                 ) {
+                                  setDragSource(null);
+                                  return;
+                                }
+                                const movedSource: Lesson = {
+                                  ...dragSource,
+                                  teacherId: teacher.id,
+                                  day: d,
+                                  period: p,
+                                };
+                                const candidates = lesson
+                                  ? [
+                                      movedSource,
+                                      {
+                                        ...lesson,
+                                        teacherId: dragSource.teacherId,
+                                        day: dragSource.day,
+                                        period: dragSource.period,
+                                      },
+                                    ]
+                                  : [movedSource];
+                                const excludeIds = lesson
+                                  ? [dragSource.id, lesson.id]
+                                  : [dragSource.id];
+                                const check = checkLessonPlacement(state, candidates, excludeIds);
+                                if (!check.ok) {
+                                  onBlockedAction(
+                                    `배정 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`,
+                                  );
                                   setDragSource(null);
                                   return;
                                 }

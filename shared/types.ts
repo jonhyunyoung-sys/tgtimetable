@@ -86,6 +86,7 @@ export interface TimetableState {
 }
 
 export type ConflictType =
+  | 'lunch_overlap'
   | 'room_overflow'
   | 'room_tight_gap'
   | 'teacher_overlap'

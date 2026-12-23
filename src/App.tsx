@@ -13,6 +13,7 @@ import {
   Wifi,
   WifiOff,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   Collaborator,
@@ -341,6 +342,7 @@ export function App() {
                   });
                 }}
                 onMoveLessonRoom={handleMoveLessonRoom}
+                onBlockedAction={collab.notifyError}
                 onAutoAssign={handleAutoAssign}
               />
             )}
@@ -352,7 +354,7 @@ export function App() {
                 presences={uniquePresences}
                 currentUserId={user?.id ?? ''}
                 onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
-                onAddAtRoomPeriod={(day, period, roomId, defaultGrade) => {
+                onAddAtRoomPeriod={(day, period, roomId, defaultGrade, block) => {
                   const room = state.rooms.find((r) => r.id === roomId);
                   const subject = room?.category ?? 'science';
                   const defaultTeacher = state.teachers.find((t) => t.subject === subject);
@@ -363,11 +365,13 @@ export function App() {
                     grade: defaultGrade,
                     roomId,
                     defaultDoubleBlock: subject === 'science',
+                    targetBlock: block,
                   });
                 }}
                 onMoveLesson={(lesson, summary) =>
                   collab.dispatch({ type: 'UPSERT_LESSON', lesson }, summary)
                 }
+                onBlockedAction={collab.notifyError}
                 onSyncPeriodLessons={(upserts, deleteIds, summary) =>
                   collab.dispatch({ type: 'SYNC_PERIOD_LESSONS', upserts, deleteIds }, summary)
                 }
@@ -408,6 +412,7 @@ export function App() {
                     summary,
                   )
                 }
+                onBlockedAction={collab.notifyError}
                 onAutoAssign={handleAutoAssign}
                 onAddTeacher={() => setTab('settings')}
               />
@@ -497,12 +502,13 @@ export function App() {
         {/* Realtime toast */}
         {collab.toast && (
           <div
-            className={`fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg ${
+            className={`fixed bottom-4 left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg ${
               collab.toast.tone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
             }`}
           >
-            <span>{collab.toast.text}</span>
-            <button type="button" onClick={collab.clearToast} className="opacity-70 hover:opacity-100">
+            {collab.toast.tone === 'error' && <XCircle className="h-4 w-4 shrink-0" />}
+            <span className="truncate sm:whitespace-normal">{collab.toast.text}</span>
+            <button type="button" onClick={collab.clearToast} className="shrink-0 opacity-70 hover:opacity-100">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>

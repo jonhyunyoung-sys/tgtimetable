@@ -28,6 +28,7 @@ interface UseCollabResult {
   saveSnapshot: (name: string) => void;
   loadSnapshot: (snapshotId: string) => void;
   deleteSnapshot: (snapshotId: string) => void;
+  notifyError: (message: string) => void;
   clearToast: () => void;
 }
 
@@ -54,8 +55,12 @@ export function useCollabTimetable(
   const showToast = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     setToast({ id: Date.now(), text, tone });
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), tone === 'error' ? 4800 : 3200);
   }, []);
+
+  const notifyError = useCallback((message: string) => {
+    showToast(message, 'error');
+  }, [showToast]);
 
   const clearToast = useCallback(() => setToast(null), []);
 
@@ -263,6 +268,7 @@ export function useCollabTimetable(
     saveSnapshot,
     loadSnapshot,
     deleteSnapshot,
+    notifyError,
     clearToast,
   };
 }

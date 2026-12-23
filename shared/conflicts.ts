@@ -7,10 +7,17 @@ import {
   GradeSchedule,
   Lesson,
   PERIODS,
+  RoomId,
   SpecialRoom,
   TimeBlock,
   TimetableState,
 } from './types.ts';
+
+export function formatRoomName(roomId: RoomId, roomMap: Map<string, SpecialRoom>): string {
+  if (roomId === null) return '미배정';
+  if (roomId === 'classroom') return '교실(일반)';
+  return roomMap.get(roomId)?.name ?? roomId;
+}
 
 export function parseTimeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
@@ -185,6 +192,27 @@ export function detectConflicts(state: TimetableState): Conflict[] {
     }
 
     if (!iv.missingTime) {
+      const sched = state.schedules[lesson.grade];
+      if (sched?.lunch) {
+        const lunchStart = parseTimeToMinutes(sched.lunch.start);
+        const lunchEnd = parseTimeToMinutes(sched.lunch.end);
+        if (lunchEnd > lunchStart && iv.startMin < lunchEnd && iv.endMin > lunchStart) {
+          conflicts.push({
+            id: `lunch:${lesson.id}`,
+            type: 'lunch_overlap',
+            severity: 'error',
+            day: lesson.day,
+            teacherId: lesson.teacherId,
+            classLabel: lesson.classLabel,
+            startMin: Math.max(iv.startMin, lunchStart),
+            endMin: Math.min(iv.endMin, lunchEnd),
+            message: `${lesson.grade}학년 점심시간 겹침 불가`,
+            detail: `${lesson.classLabel} (${teacherName}, ${iv.startStr}~${iv.endStr})이 ${lesson.grade}학년 점심시간(${sched.lunch.start}~${sched.lunch.end})과 겹쳐 배정 불가`,
+            lessonIds: [lesson.id],
+          });
+        }
+      }
+
       validByDay.get(lesson.day)?.push({
         lesson,
         startMin: iv.startMin,
@@ -371,6 +399,8 @@ export function detectConflicts(state: TimetableState): Conflict[] {
           const ovEnd = Math.min(a.endMin, b.endMin);
           const tA = teacherMap.get(a.lesson.teacherId)?.name ?? '';
           const tB = teacherMap.get(b.lesson.teacherId)?.name ?? '';
+          const roomA = formatRoomName(a.lesson.roomId, roomMap);
+          const roomB = formatRoomName(b.lesson.roomId, roomMap);
           conflicts.push({
             id: `class:${day}:${classLabel}:${a.lesson.id}:${b.lesson.id}`,
             type: 'class_overlap',
@@ -379,8 +409,8 @@ export function detectConflicts(state: TimetableState): Conflict[] {
             classLabel,
             startMin: ovStart,
             endMin: ovEnd,
-            message: `${classLabel}반 수업 중복`,
-            detail: `${day} ${formatMinutes(ovStart)}~${formatMinutes(ovEnd)} · ${tA}(${a.lesson.subject === 'science' ? '과학' : '체육'}) / ${tB}(${b.lesson.subject === 'science' ? '과학' : '체육'})`,
+            message: `${classLabel}반 동일 시간 중복 배정 불가`,
+            detail: `${day} ${formatMinutes(ovStart)}~${formatMinutes(ovEnd)} · ${roomA}(${tA}) / ${roomB}(${tB}) — 이미 다른 특별실에 배정됨`,
             lessonIds: [a.lesson.id, b.lesson.id],
           });
         }
@@ -393,13 +423,14 @@ export function detectConflicts(state: TimetableState): Conflict[] {
   conflicts.sort((a, b) => {
     if (a.severity !== b.severity) return a.severity === 'error' ? -1 : 1;
     const typeOrder: Record<Conflict['type'], number> = {
-      room_overflow: 0,
-      teacher_overlap: 1,
-      class_overlap: 2,
-      period_out_of_bounds: 3,
-      room_tight_gap: 4,
-      room_unassigned: 5,
-      class_out_of_range: 5,
+      lunch_overlap: 0,
+      room_overflow: 1,
+      teacher_overlap: 2,
+      class_overlap: 3,
+      period_out_of_bounds: 4,
+      room_tight_gap: 5,
+      room_unassigned: 6,
+      class_out_of_range: 6,
     };
     if (typeOrder[a.type] !== typeOrder[b.type]) return typeOrder[a.type] - typeOrder[b.type];
     const da = dayRank.get(a.day) ?? 0;
@@ -556,6 +587,7 @@ export function validatePeriodBatch(
   baseState: TimetableState,
   upserts: Lesson[],
   deleteIds: string[],
+  targetBlock?: TimeBlock,
 ): Conflict[] {
   const deleteSet = new Set(deleteIds);
   const byId = new Map<string, Lesson>();
@@ -568,19 +600,108 @@ export function validatePeriodBatch(
   const simState: TimetableState = { ...baseState, lessons: Array.from(byId.values()) };
   const allConflicts = detectConflicts(simState);
   const upsertIds = new Set(upserts.map((l) => l.id));
-  const touchedRoomsByDay = new Set<string>();
-  for (const l of upserts) {
-    if (l.roomId && l.roomId !== 'classroom') {
-      touchedRoomsByDay.add(`${l.day}:${l.roomId}`);
+
+  const filtered = allConflicts.filter((c) => {
+    if (c.type === 'room_unassigned' || c.type === 'class_out_of_range') return false;
+    return c.lessonIds.some((id) => upsertIds.has(id));
+  });
+
+  if (targetBlock) {
+    const lunchConflictIds = new Set(
+      filtered.filter((c) => c.type === 'lunch_overlap').flatMap((c) => c.lessonIds),
+    );
+    for (const u of upserts) {
+      if (
+        u.period === targetBlock.period &&
+        targetBlock.lunchGrades.includes(u.grade) &&
+        !lunchConflictIds.has(u.id)
+      ) {
+        const sched = baseState.schedules[u.grade];
+        const lunchRange = sched?.lunch ? `${sched.lunch.start}~${sched.lunch.end}` : '점심시간';
+        filtered.unshift({
+          id: `lunch-block:${u.id}`,
+          type: 'lunch_overlap',
+          severity: 'error',
+          day: u.day,
+          teacherId: u.teacherId,
+          classLabel: u.classLabel,
+          message: `${u.grade}학년 점심시간 겹침 불가`,
+          detail: `${u.grade}학년 점심시간(${lunchRange})이 선택한 시간대(${targetBlock.rangeLabel})와 겹쳐 배정할 수 없습니다.`,
+          lessonIds: [u.id],
+        });
+        lunchConflictIds.add(u.id);
+      }
     }
   }
 
-  return allConflicts.filter((c) => {
-    if (c.type === 'room_unassigned' || c.type === 'class_out_of_range') return false;
-    if (c.lessonIds.some((id) => upsertIds.has(id))) return true;
-    if (c.roomId && touchedRoomsByDay.has(`${c.day}:${c.roomId}`)) return true;
-    return false;
-  });
+  return filtered;
+}
+
+export interface PlacementCheckResult {
+  ok: boolean;
+  blocking: Conflict[];
+  warnings: Conflict[];
+}
+
+export function checkLessonPlacement(
+  state: TimetableState,
+  candidates: Lesson[],
+  excludeIds: string[] = [],
+  targetBlock?: TimeBlock,
+): PlacementCheckResult {
+  const conflicts = validatePeriodBatch(state, candidates, excludeIds, targetBlock);
+  const blocking = conflicts.filter((c) => c.severity === 'error');
+  const warnings = conflicts.filter((c) => c.severity === 'warning');
+  return {
+    ok: blocking.length === 0,
+    blocking,
+    warnings,
+  };
+}
+
+export interface BusyClassInfo {
+  lesson: Lesson;
+  roomName: string;
+  teacherName: string;
+  startStr: string;
+  endStr: string;
+}
+
+export function getBusyClassesAtTime(
+  state: TimetableState,
+  day: DayOfWeek,
+  grade: GradeNumber,
+  period: number,
+  excludeLessonIds: string[] = [],
+): Map<string, BusyClassInfo> {
+  const result = new Map<string, BusyClassInfo>();
+  const targetIv = getLessonInterval({ day, grade, period }, state.schedules);
+  if (targetIv.missingTime) return result;
+
+  const excludeSet = new Set(excludeLessonIds);
+  const roomMap = new Map(state.rooms.map((r) => [r.id, r]));
+  const teacherMap = new Map(state.teachers.map((t) => [t.id, t]));
+
+  for (const l of state.lessons) {
+    if (l.day !== day || excludeSet.has(l.id)) continue;
+    if (isFlexibleClassLabel(l.classLabel)) continue;
+    const iv = getLessonInterval(l, state.schedules);
+    if (iv.missingTime) continue;
+    if (iv.startMin < targetIv.endMin && iv.endMin > targetIv.startMin) {
+      const key = l.classLabel.trim();
+      if (!result.has(key)) {
+        result.set(key, {
+          lesson: l,
+          roomName: formatRoomName(l.roomId, roomMap),
+          teacherName: teacherMap.get(l.teacherId)?.name ?? l.teacherId,
+          startStr: iv.startStr,
+          endStr: iv.endStr,
+        });
+      }
+    }
+  }
+
+  return result;
 }
 
 /**

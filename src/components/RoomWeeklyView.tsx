@@ -22,6 +22,7 @@ import {
 import {
   buildLessonConflictMap,
   buildRealTimeBlocks,
+  checkLessonPlacement,
   computeBlockAutoFill,
   getLessonInterval,
   getLessonTimeBlockId,
@@ -72,8 +73,10 @@ interface RoomWeeklyViewProps {
     period: number,
     roomId: RoomId,
     defaultGrade?: GradeNumber,
+    block?: TimeBlock,
   ) => void;
   onMoveLesson: (lesson: Lesson, summary: string) => void;
+  onBlockedAction: (message: string) => void;
   onSyncPeriodLessons: (upserts: Lesson[], deleteIds: string[], summary: string) => void;
   onAutoAssign: () => void;
   onLoad2026Data: () => void;
@@ -87,6 +90,7 @@ export function RoomWeeklyView({
   onEditLesson,
   onAddAtRoomPeriod,
   onMoveLesson,
+  onBlockedAction,
   onSyncPeriodLessons,
   onAutoAssign,
   onLoad2026Data,
@@ -202,17 +206,34 @@ export function RoomWeeklyView({
   const handleDropToRoomBlock = (targetRoomId: RoomId, targetDay: DayOfWeek, block: TimeBlock) => {
     setDragOverCell(null);
     if (!dragLesson) return;
-    // Prevent dropping a grade into its own lunch block
-    if (!block.activeGrades.includes(dragLesson.grade)) {
-      setDragLesson(null);
-      return;
-    }
     const targetPeriod = block.period;
     if (
       dragLesson.roomId === targetRoomId &&
       dragLesson.day === targetDay &&
       dragLesson.period === targetPeriod
     ) {
+      setDragLesson(null);
+      return;
+    }
+    const candidate: Lesson = {
+      ...dragLesson,
+      roomId: targetRoomId,
+      day: targetDay,
+      period: targetPeriod,
+    };
+    if (targetRoomId !== null) {
+      const check = checkLessonPlacement(state, [candidate], [dragLesson.id], block);
+      if (!check.ok) {
+        onBlockedAction(`배정 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`);
+        setDragLesson(null);
+        return;
+      }
+    } else if (block.lunchGrades.includes(dragLesson.grade)) {
+      const sched = state.schedules[dragLesson.grade];
+      const lunchRange = sched?.lunch ? `${sched.lunch.start}~${sched.lunch.end}` : '점심시간';
+      onBlockedAction(
+        `배정 불가 — ${dragLesson.grade}학년 점심시간(${lunchRange})과 겹치는 시간대(${block.rangeLabel})입니다.`,
+      );
       setDragLesson(null);
       return;
     }
@@ -224,7 +245,7 @@ export function RoomWeeklyView({
           ? '미배정'
           : (roomMap.get(targetRoomId)?.shortName ?? targetRoomId);
     onMoveLesson(
-      { ...dragLesson, roomId: targetRoomId, day: targetDay, period: targetPeriod },
+      candidate,
       `${tName} ${dragLesson.classLabel} → ${rName} (${targetDay} ${block.rangeLabel})`,
     );
     setDragLesson(null);
@@ -504,13 +525,12 @@ export function RoomWeeklyView({
                             {visibleRooms.map((room) => {
                               const cellKey = `${room.id}:${d}:${block.id}`;
                               const lessons = lessonsByRoomDayBlock.get(cellKey) ?? [];
-                              const isOver = dragOverCell === `m:${cellKey}` && !dragBlocked;
+                              const isOver = dragOverCell === `m:${cellKey}`;
 
                               return (
                                 <div
                                   key={room.id}
                                   onDragOver={(e) => {
-                                    if (dragBlocked) return;
                                     e.preventDefault();
                                     setDragOverCell(`m:${cellKey}`);
                                   }}
@@ -523,7 +543,9 @@ export function RoomWeeklyView({
                                   }}
                                   className={`flex items-start gap-1 rounded-md border px-1 py-0.5 transition ${
                                     isOver
-                                      ? 'border-teal-500 bg-teal-50 ring-1 ring-teal-400'
+                                      ? dragBlocked
+                                        ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
+                                        : 'border-teal-500 bg-teal-50 ring-1 ring-teal-400'
                                       : lessons.length === 0
                                         ? 'border-dashed border-slate-200 bg-slate-50/40'
                                         : 'border-slate-200/80 bg-white'
@@ -543,7 +565,13 @@ export function RoomWeeklyView({
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          onAddAtRoomPeriod(d, block.period, room.id, pickDefaultGrade(block))
+                                          onAddAtRoomPeriod(
+                                            d,
+                                            block.period,
+                                            room.id,
+                                            pickDefaultGrade(block),
+                                            block,
+                                          )
                                         }
                                         className="block w-full rounded px-1 py-0.5 text-left text-[9.5px] text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
                                       >
@@ -608,7 +636,6 @@ export function RoomWeeklyView({
                           {/* Classroom (general) row — ALWAYS shown, unlimited teachers */}
                           <div
                             onDragOver={(e) => {
-                              if (dragBlocked) return;
                               e.preventDefault();
                               setDragOverCell(`m:classroom:${d}:${block.id}`);
                             }}
@@ -620,8 +647,10 @@ export function RoomWeeklyView({
                               handleDropToRoomBlock('classroom', d, block);
                             }}
                             className={`mt-1 flex items-start gap-1 rounded-md border px-1 py-0.5 transition ${
-                              dragOverCell === `m:classroom:${d}:${block.id}` && !dragBlocked
-                                ? 'border-slate-500 bg-slate-200/80 ring-1 ring-slate-400'
+                              dragOverCell === `m:classroom:${d}:${block.id}`
+                                ? dragBlocked
+                                  ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
+                                  : 'border-slate-500 bg-slate-200/80 ring-1 ring-slate-400'
                                 : classroomLessons.length === 0
                                   ? 'border-dashed border-slate-200 bg-slate-50/40'
                                   : 'border-slate-300/80 bg-slate-100/70'
@@ -664,7 +693,13 @@ export function RoomWeeklyView({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  onAddAtRoomPeriod(d, block.period, 'classroom', pickDefaultGrade(block))
+                                  onAddAtRoomPeriod(
+                                    d,
+                                    block.period,
+                                    'classroom',
+                                    pickDefaultGrade(block),
+                                    block,
+                                  )
                                 }
                                 className="block w-full rounded px-1 py-0.5 text-left text-[9px] text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
                                 title="교실(각 반 수업) 추가 — 선생님 수 상한 없음"
@@ -804,14 +839,13 @@ export function RoomWeeklyView({
                             const lessons = lessonsByRoomDayBlock.get(key) ?? [];
                             const remotePeers = remoteFocusByRoomSlot.get(`${room.id}:${d}:${block.period}`) ?? [];
                             const dragBlocked = Boolean(dragLesson && !block.activeGrades.includes(dragLesson.grade));
-                            const isOver = dragOverCell === `r:${key}` && !dragBlocked;
+                            const isOver = dragOverCell === `r:${key}`;
                             const canAdd = lessons.length < room.capacity;
 
                             return (
                               <td
                                 key={d}
                                 onDragOver={(e) => {
-                                  if (dragBlocked) return;
                                   e.preventDefault();
                                   setDragOverCell(`r:${key}`);
                                 }}
@@ -824,7 +858,9 @@ export function RoomWeeklyView({
                                 }}
                                 className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top last:border-r-0 ${
                                   isOver
-                                    ? 'bg-teal-50 ring-2 ring-inset ring-teal-400'
+                                    ? dragBlocked
+                                      ? 'bg-rose-100/80 ring-2 ring-inset ring-rose-400'
+                                      : 'bg-teal-50 ring-2 ring-inset ring-teal-400'
                                     : dragBlocked
                                       ? 'bg-amber-50/40 opacity-60'
                                       : ''
@@ -896,7 +932,13 @@ export function RoomWeeklyView({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        onAddAtRoomPeriod(d, block.period, room.id, pickDefaultGrade(block))
+                                        onAddAtRoomPeriod(
+                                          d,
+                                          block.period,
+                                          room.id,
+                                          pickDefaultGrade(block),
+                                          block,
+                                        )
                                       }
                                       className={`group flex items-center justify-center rounded text-slate-300 transition hover:bg-slate-100 hover:text-slate-600 ${
                                         lessons.length === 0 ? 'flex-1' : 'py-0.5'
@@ -972,12 +1014,11 @@ export function RoomWeeklyView({
                           (l) => filter === 'all' || l.subject === filter,
                         );
                         const dragBlocked = Boolean(dragLesson && !block.activeGrades.includes(dragLesson.grade));
-                        const isOver = dragOverCell === `r:${key}` && !dragBlocked;
+                        const isOver = dragOverCell === `r:${key}`;
                         return (
                           <td
                             key={d}
                             onDragOver={(e) => {
-                              if (dragBlocked) return;
                               e.preventDefault();
                               setDragOverCell(`r:${key}`);
                             }}
@@ -990,7 +1031,9 @@ export function RoomWeeklyView({
                             }}
                             className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top last:border-r-0 ${
                               isOver
-                                ? 'bg-slate-200/70 ring-2 ring-inset ring-slate-400'
+                                ? dragBlocked
+                                  ? 'bg-rose-100/80 ring-2 ring-inset ring-rose-400'
+                                  : 'bg-slate-200/70 ring-2 ring-inset ring-slate-400'
                                 : dragBlocked
                                   ? 'bg-amber-50/40 opacity-60'
                                   : ''
@@ -1028,7 +1071,13 @@ export function RoomWeeklyView({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  onAddAtRoomPeriod(d, block.period, 'classroom', pickDefaultGrade(block))
+                                  onAddAtRoomPeriod(
+                                    d,
+                                    block.period,
+                                    'classroom',
+                                    pickDefaultGrade(block),
+                                    block,
+                                  )
                                 }
                                 className={`group flex items-center justify-center rounded text-slate-300 transition hover:bg-slate-100 hover:text-slate-600 ${
                                   lessons.length === 0 ? 'flex-1' : 'py-0.5'

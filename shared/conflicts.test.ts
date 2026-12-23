@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildRealTimeBlocks, computePeriodAutoFill, detectConflicts, getLessonInterval, getLessonTimeBlockId, validatePeriodBatch } from './conflicts.ts';
+import {
+  buildRealTimeBlocks,
+  checkLessonPlacement,
+  computePeriodAutoFill,
+  detectConflicts,
+  getBusyClassesAtTime,
+  getLessonInterval,
+  getLessonTimeBlockId,
+  validatePeriodBatch,
+} from './conflicts.ts';
 import {
   DEFAULT_ROOMS,
   DEFAULT_SCHEDULES,
@@ -350,5 +359,138 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(getLessonTimeBlockId({ grade: 4, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-post');
     expect(getLessonTimeBlockId({ grade: 1, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-pre');
     expect(getLessonTimeBlockId({ grade: 2, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-post');
+  });
+
+  it('checkLessonPlacement blocks placing grades into their lunch time blocks', () => {
+    const blocks = buildRealTimeBlocks(DEFAULT_SCHEDULES);
+    const pre = blocks.find((b) => b.id === 'b4-pre')!;
+    const post = blocks.find((b) => b.id === 'b4-post')!;
+    const state = makeEmptyState([]);
+
+    const g4InPre: Lesson = {
+      id: 'l4',
+      teacherId: 't-ha',
+      day: '월',
+      period: 4,
+      grade: 4,
+      classLabel: '4-1',
+      subject: 'science',
+      roomId: 'sci-2',
+    };
+    const resPre = checkLessonPlacement(state, [g4InPre], [], pre);
+    expect(resPre.ok).toBe(false);
+    expect(resPre.blocking.some((c) => c.type === 'lunch_overlap')).toBe(true);
+
+    const g5InPost: Lesson = {
+      id: 'l5',
+      teacherId: 't-oh',
+      day: '월',
+      period: 4,
+      grade: 5,
+      classLabel: '5-1',
+      subject: 'science',
+      roomId: 'sci-2',
+    };
+    const resPost = checkLessonPlacement(state, [g5InPost], [], post);
+    expect(resPost.ok).toBe(false);
+    expect(resPost.blocking.some((c) => c.type === 'lunch_overlap')).toBe(true);
+  });
+
+  it('detectConflicts flags lunch_overlap when a custom bell schedule overlaps lunch while 2026 seed has 0', () => {
+    const real = create2026AssignedState();
+    expect(detectConflicts(real).filter((c) => c.type === 'lunch_overlap')).toHaveLength(0);
+
+    const custom = makeEmptyState([
+      {
+        id: 'lc1',
+        teacherId: 't-oh',
+        day: '월',
+        period: 4,
+        grade: 5,
+        classLabel: '5-1',
+        subject: 'science',
+        roomId: 'sci-2',
+      },
+    ]);
+    // Force 5학년 4교시 (11:30~12:10) to overlap modified lunch (12:00~13:00)
+    custom.schedules[5].lunch = { start: '12:00', end: '13:00' };
+    const conflicts = detectConflicts(custom);
+    expect(conflicts.some((c) => c.type === 'lunch_overlap' && c.severity === 'error')).toBe(true);
+  });
+
+  it('checkLessonPlacement blocks same class in another room at the same clock time while allowing flexible pools', () => {
+    const state = makeEmptyState([
+      {
+        id: 'existing-sci',
+        teacherId: 't-oh',
+        day: '화',
+        period: 1,
+        grade: 5,
+        classLabel: '5-1',
+        subject: 'science',
+        roomId: 'sci-2',
+      },
+      {
+        id: 'flex-1',
+        teacherId: 't-han',
+        day: '목',
+        period: 1,
+        grade: 4,
+        classLabel: '4-스강',
+        subject: 'pe',
+        roomId: 'gym-2f',
+      },
+    ]);
+
+    const dupClass: Lesson = {
+      id: 'new-gym',
+      teacherId: 't-lee',
+      day: '화',
+      period: 1,
+      grade: 5,
+      classLabel: '5-1',
+      subject: 'pe',
+      roomId: 'gym-1',
+    };
+    const resDup = checkLessonPlacement(state, [dupClass], []);
+    expect(resDup.ok).toBe(false);
+    const err = resDup.blocking.find((c) => c.type === 'class_overlap');
+    expect(err).toBeDefined();
+    expect(err!.detail).toContain('초등 과학실2');
+
+    const flex2: Lesson = {
+      id: 'flex-2',
+      teacherId: 't-kim',
+      day: '목',
+      period: 1,
+      grade: 4,
+      classLabel: '4-스강',
+      subject: 'pe',
+      roomId: 'futsal-1',
+    };
+    expect(checkLessonPlacement(state, [flex2], []).ok).toBe(true);
+  });
+
+  it('getBusyClassesAtTime reports conflicting room and teacher and honors excludeLessonIds', () => {
+    const state = makeEmptyState([
+      {
+        id: 'existing-sci',
+        teacherId: 't-oh',
+        day: '화',
+        period: 1,
+        grade: 5,
+        classLabel: '5-1',
+        subject: 'science',
+        roomId: 'sci-2',
+      },
+    ]);
+
+    const busy = getBusyClassesAtTime(state, '화', 5, 1, []);
+    expect(busy.has('5-1')).toBe(true);
+    expect(busy.get('5-1')?.roomName).toBe('초등 과학실2');
+    expect(busy.get('5-1')?.teacherName).toBe('오현영');
+
+    const excluded = getBusyClassesAtTime(state, '화', 5, 1, ['existing-sci']);
+    expect(excluded.has('5-1')).toBe(false);
   });
 });

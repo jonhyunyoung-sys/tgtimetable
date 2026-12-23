@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   DayOfWeek,
+  GRADES,
   GradeNumber,
   Lesson,
   SpecialRoom,
@@ -18,6 +19,7 @@ import {
 } from '../../shared/types.ts';
 import {
   computeBlockAutoFill,
+  getBusyClassesAtTime,
   getLessonInterval,
   getLessonTimeBlockId,
   validatePeriodBatch,
@@ -73,8 +75,8 @@ export function PeriodBatchAssignModal({
   }, [state, draftLessons, deletedIds]);
 
   const batchConflicts = useMemo(
-    () => validatePeriodBatch(state, draftLessons, deletedIds),
-    [state, draftLessons, deletedIds],
+    () => validatePeriodBatch(state, draftLessons, deletedIds, block),
+    [state, draftLessons, deletedIds, block],
   );
   const errorConflicts = batchConflicts.filter((c) => c.severity === 'error');
   const warnConflicts = batchConflicts.filter((c) => c.severity === 'warning');
@@ -193,6 +195,9 @@ export function PeriodBatchAssignModal({
     const iv = getLessonInterval(lesson, state.schedules);
     const hasRowError = errorConflicts.some((c) => c.lessonIds.includes(lesson.id));
     const classOpts = getClassOptions(lesson.grade);
+    const busyAtSlot = getBusyClassesAtTime(draftState, day, lesson.grade, lesson.period, [
+      lesson.id,
+    ]);
 
     return (
       <div
@@ -230,9 +235,17 @@ export function PeriodBatchAssignModal({
           }}
           className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
         >
-          {allowedGrades.map((g) => (
-            <option key={g} value={g}>{g}학년</option>
-          ))}
+          {GRADES.map((g) => {
+            const isLunch = block.lunchGrades.includes(g);
+            const lunch = state.schedules[g]?.lunch;
+            return (
+              <option key={g} value={g} disabled={isLunch && lesson.grade !== g}>
+                {isLunch && lunch
+                  ? `${g}학년 (점심 ${lunch.start}~${lunch.end} 불가)`
+                  : `${g}학년`}
+              </option>
+            );
+          })}
         </select>
 
         <select
@@ -244,9 +257,14 @@ export function PeriodBatchAssignModal({
           }}
           className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
         >
-          {classOpts.map((c) => (
-            <option key={c} value={c}>{c}반</option>
-          ))}
+          {classOpts.map((c) => {
+            const busy = busyAtSlot.get(c);
+            return (
+              <option key={c} value={c}>
+                {busy ? `${c}반 (타실 ${busy.roomName} 사용중 · 불가)` : `${c}반`}
+              </option>
+            );
+          })}
           {!classOpts.includes(lesson.classLabel) && (
             <option value="__custom">{lesson.classLabel}</option>
           )}
