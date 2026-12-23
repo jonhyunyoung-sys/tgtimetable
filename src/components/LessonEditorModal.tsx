@@ -1,0 +1,505 @@
+import { useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Clock, Trash2, X, XCircle } from 'lucide-react';
+import {
+  DAYS,
+  DayOfWeek,
+  GRADES,
+  GradeNumber,
+  Lesson,
+  PERIODS,
+  RoomId,
+  SubjectType,
+  TimetableState,
+} from '../../shared/types.ts';
+import { getLessonInterval, getRoomAvailability } from '../../shared/conflicts.ts';
+
+export interface LessonEditorDraft {
+  existingLesson?: Lesson;
+  teacherId?: string;
+  day?: DayOfWeek;
+  period?: number;
+  grade?: GradeNumber;
+  roomId?: RoomId;
+  defaultDoubleBlock?: boolean;
+}
+
+interface LessonEditorModalProps {
+  state: TimetableState;
+  draft: LessonEditorDraft;
+  onSave: (lessons: Lesson[], summary: string) => void;
+  onDelete?: (lessonId: string, summary: string) => void;
+  onClose: () => void;
+}
+
+function makeLessonId(): string {
+  return `l_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function LessonEditorModal({
+  state,
+  draft,
+  onSave,
+  onDelete,
+  onClose,
+}: LessonEditorModalProps) {
+  const existing = draft.existingLesson;
+  const initialTeacher =
+    state.teachers.find((t) => t.id === (existing?.teacherId ?? draft.teacherId)) ??
+    state.teachers[0];
+
+  const [teacherId, setTeacherId] = useState(initialTeacher?.id ?? '');
+  const [day, setDay] = useState<DayOfWeek>(existing?.day ?? draft.day ?? '월');
+  const [period, setPeriod] = useState<number>(existing?.period ?? draft.period ?? 1);
+  const [grade, setGrade] = useState<GradeNumber>(existing?.grade ?? draft.grade ?? 5);
+  const [classLabel, setClassLabel] = useState<string>(
+    existing?.classLabel ?? `${draft.grade ?? 5}-1`,
+  );
+  const [subject, setSubject] = useState<SubjectType>(
+    existing?.subject ?? initialTeacher?.subject ?? 'science',
+  );
+  const [roomId, setRoomId] = useState<RoomId>(
+    existing ? existing.roomId : (draft.roomId ?? null),
+  );
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [doubleBlock, setDoubleBlock] = useState<boolean>(
+    !existing && Boolean(draft.defaultDoubleBlock ?? initialTeacher?.subject === 'science'),
+  );
+
+  const selectedTeacher = state.teachers.find((t) => t.id === teacherId);
+  const sched = state.schedules[grade];
+  const interval = getLessonInterval({ day, grade, period }, state.schedules);
+  const nextPeriodInterval =
+    period < 6 ? getLessonInterval({ day, grade, period: period + 1 }, state.schedules) : null;
+
+  const classOptions = useMemo(() => {
+    const count = sched?.classCount ?? 7;
+    const opts = Array.from({ length: count }, (_, i) => `${grade}-${i + 1}`);
+    if (grade === 3 || grade === 4) opts.push(`${grade}-스강`);
+    return opts;
+  }, [grade, sched]);
+
+  const roomAvailabilities = useMemo(
+    () =>
+      getRoomAvailability(
+        state,
+        day,
+        grade,
+        period,
+        existing?.id,
+        teacherId,
+        classLabel,
+      ),
+    [state, day, grade, period, existing?.id, teacherId, classLabel],
+  );
+
+  // Also check next period availability if doubleBlock is checked
+  const nextRoomAvailMap = useMemo(() => {
+    if (!doubleBlock || period >= 6) return null;
+    const list = getRoomAvailability(
+      state,
+      day,
+      grade,
+      period + 1,
+      undefined,
+      teacherId,
+      classLabel,
+    );
+    return new Map(list.map((a) => [a.room.id, a]));
+  }, [state, doubleBlock, day, grade, period, teacherId, classLabel]);
+
+  const handleGradeChange = (newGrade: GradeNumber) => {
+    setGrade(newGrade);
+    if (!classLabel.startsWith(`${newGrade}-`)) {
+      setClassLabel(`${newGrade}-1`);
+    }
+  };
+
+  const handleTeacherChange = (newTeacherId: string) => {
+    setTeacherId(newTeacherId);
+    const t = state.teachers.find((x) => x.id === newTeacherId);
+    if (t) setSubject(t.subject);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedClass = classLabel.trim() || `${grade}-1`;
+    const parsedGrade = parseInt(cleanedClass.split('-')[0], 10);
+    const finalGrade: GradeNumber =
+      parsedGrade >= 1 && parsedGrade <= 6 ? (parsedGrade as GradeNumber) : grade;
+
+    const first: Lesson = {
+      id: existing?.id ?? makeLessonId(),
+      teacherId,
+      day,
+      period,
+      grade: finalGrade,
+      classLabel: cleanedClass,
+      subject,
+      roomId,
+      note: note.trim() || undefined,
+    };
+
+    const roomName =
+      roomId === null
+        ? '미배정'
+        : roomId === 'classroom'
+          ? '교실(일반)'
+          : (state.rooms.find((r) => r.id === roomId)?.shortName ?? roomId);
+
+    if (!existing && doubleBlock && period < 6) {
+      const second: Lesson = {
+        ...first,
+        id: makeLessonId(),
+        period: period + 1,
+      };
+      onSave(
+        [first, second],
+        `${selectedTeacher?.name ?? ''} ${day} ${period}~${period + 1}교시 ${cleanedClass}(${roomName}) 연강 추가`,
+      );
+    } else {
+      onSave(
+        [first],
+        `${selectedTeacher?.name ?? ''} ${day} ${period}교시 ${cleanedClass}(${roomName}) ${existing ? '수정' : '추가'}`,
+      );
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
+      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-flex rounded-lg px-2.5 py-1 text-xs font-bold ${
+                subject === 'science'
+                  ? 'bg-teal-100 text-teal-800'
+                  : 'bg-orange-100 text-orange-800'
+              }`}
+            >
+              {subject === 'science' ? '과학' : '체육'}
+            </span>
+            <h3 className="text-base font-bold text-slate-900">
+              {existing ? '수업 수정 · 특별실 변경' : '새 수업 배정'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="col-span-2 sm:col-span-1">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">전담교사</label>
+              <select
+                value={teacherId}
+                onChange={(e) => handleTeacherChange(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:border-teal-500 focus:outline-none"
+              >
+                {state.teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.subject === 'science' ? '과학' : '체육'})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">요일</label>
+              <select
+                value={day}
+                onChange={(e) => setDay(e.target.value as DayOfWeek)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:border-teal-500 focus:outline-none"
+              >
+                {DAYS.map((d) => (
+                  <option key={d} value={d}>{d}요일</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">교시</label>
+              <select
+                value={period}
+                onChange={(e) => setPeriod(Number(e.target.value))}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:border-teal-500 focus:outline-none"
+              >
+                {PERIODS.map((p) => (
+                  <option key={p} value={p}>{p}교시</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">학년</label>
+              <div className="grid grid-cols-6 gap-1">
+                {GRADES.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => handleGradeChange(g)}
+                    className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                      grade === g
+                        ? 'bg-slate-900 text-white'
+                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">학급명 (직접 입력 가능)</label>
+              <input
+                type="text"
+                value={classLabel}
+                onChange={(e) => setClassLabel(e.target.value)}
+                list="class-label-options"
+                placeholder="예: 5-3 또는 4-스강"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold focus:border-teal-500 focus:outline-none"
+              />
+              <datalist id="class-label-options">
+                {classOptions.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {/* Computed real-clock timing banner */}
+          <div
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${
+              interval.outOfBounds
+                ? 'border-rose-200 bg-rose-50 text-rose-800'
+                : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 shrink-0 opacity-75" />
+              <div>
+                <span className="font-bold">
+                  {grade}학년 {day} {period}교시 실제 시간:
+                </span>{' '}
+                <span className="font-mono font-semibold">
+                  {interval.startStr} ~ {interval.endStr}
+                </span>
+                <span className="ml-1.5 rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  {interval.afterLunch ? '점심 후' : '점심 전'}
+                </span>
+              </div>
+            </div>
+            {interval.outOfBounds && (
+              <span className="rounded bg-rose-600 px-2 py-0.5 font-bold text-white">
+                최대 {sched?.maxPeriods[day]}교시
+              </span>
+            )}
+          </div>
+
+          {/* Double block toggle when adding */}
+          {!existing && period < 6 && (
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-teal-200 bg-teal-50/50 px-3.5 py-2.5">
+              <div className="text-xs">
+                <span className="font-bold text-teal-900">연강(2시간)으로 함께 배치</span>
+                <span className="ml-2 text-teal-700">
+                  {period}~{period + 1}교시 ({interval.startStr}~{nextPeriodInterval?.endStr ?? ''})
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={doubleBlock}
+                onChange={(e) => setDoubleBlock(e.target.checked)}
+                className="h-4 w-4 accent-teal-600"
+              />
+            </label>
+          )}
+
+          {/* Smart room availability picker */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700">
+                특별실 선택 (실시간 시정표 기준)
+              </label>
+              <span className="text-[11px] text-slate-500">
+                같은 시간대 실제 분(min) 겹침 자동 검사
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {roomAvailabilities.map((a) => {
+                const selected = roomId === a.room.id;
+                const nextAvail = nextRoomAvailMap?.get(a.room.id);
+                const categoryMismatch = a.room.category !== subject;
+                const isBlocked =
+                  a.status === 'full' || (nextAvail && nextAvail.status === 'full');
+
+                return (
+                  <button
+                    key={a.room.id}
+                    type="button"
+                    onClick={() => setRoomId(a.room.id)}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+                      selected
+                        ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                        : isBlocked
+                          ? 'border-rose-200 bg-rose-50/60 text-slate-800 hover:bg-rose-50'
+                          : a.status === 'tight-gap'
+                            ? 'border-amber-200 bg-amber-50/60 text-slate-800 hover:bg-amber-50'
+                            : categoryMismatch
+                              ? 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100'
+                              : 'border-slate-200 bg-white text-slate-800 hover:border-teal-300 hover:bg-teal-50/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: a.room.color }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-sm font-semibold">
+                          <span>{a.room.name}</span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              selected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {a.room.floor} · {a.peakUsed}/{a.capacity}반
+                          </span>
+                        </div>
+                        {a.overlapping.length > 0 && (
+                          <div
+                            className={`truncate text-[11px] ${
+                              selected ? 'text-slate-200' : 'text-rose-700'
+                            }`}
+                          >
+                            겹침: {a.overlapping.map((o) => `${o.lesson.classLabel}(${o.startStr}~${o.endStr})`).join(', ')}
+                          </div>
+                        )}
+                        {a.overlapping.length === 0 && a.tightGapLessons.length > 0 && (
+                          <div
+                            className={`truncate text-[11px] ${
+                              selected ? 'text-amber-200' : 'text-amber-700'
+                            }`}
+                          >
+                            교체 여유 {a.tightGapLessons[0].gapMin}분 ({a.tightGapLessons[0].lesson.classLabel} {a.tightGapLessons[0].startStr}~{a.tightGapLessons[0].endStr})
+                          </div>
+                        )}
+                        {doubleBlock && nextAvail?.status === 'full' && (
+                          <div className={`text-[11px] ${selected ? 'text-rose-200' : 'text-rose-600'}`}>
+                            {period + 1}교시 정원 초과 ({nextAvail.overlapping.map((o) => o.lesson.classLabel).join(', ')})
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="ml-2 shrink-0">
+                      {isBlocked ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                          <XCircle className="h-3 w-3" /> 불가
+                        </span>
+                      ) : a.status === 'tight-gap' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white">
+                          <AlertTriangle className="h-3 w-3" /> 주의
+                        </span>
+                      ) : a.status === 'partial' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                          <CheckCircle2 className="h-3 w-3" /> 잔여 {a.capacity - a.peakUsed}반
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            selected ? 'bg-teal-400 text-slate-950' : 'bg-teal-100 text-teal-800'
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3 w-3" /> 가능
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* Classroom & Unassigned virtual options */}
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRoomId('classroom')}
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    roomId === 'classroom'
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  교실(일반) · 충돌 없음
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoomId(null)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    roomId === null
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-dashed border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  특별실 미배정 (보류)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">비고 (선택)</label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="예: 우천 시 강당 우선, 실험 준비 시간 필요"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
+            />
+          </div>
+
+          {/* Footer actions */}
+          <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+            {existing && onDelete ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onDelete(
+                    existing.id,
+                    `${selectedTeacher?.name ?? ''} ${day} ${period}교시 ${existing.classLabel} 삭제`,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> 삭제
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800"
+              >
+                {existing ? '저장' : doubleBlock && period < 6 ? '연강 배정' : '배정'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

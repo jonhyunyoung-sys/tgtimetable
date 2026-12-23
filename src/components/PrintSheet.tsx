@@ -1,0 +1,71 @@
+import { DAYS, PERIODS, TimetableState } from '../../shared/types.ts';
+import { getLessonInterval } from '../../shared/conflicts.ts';
+
+interface PrintSheetProps {
+  state: TimetableState;
+}
+
+export function PrintSheet({ state }: PrintSheetProps) {
+  const roomMap = new Map(state.rooms.map((r) => [r.id, r]));
+
+  return (
+    <div className="print-only hidden bg-white p-2 text-slate-900">
+      <div className="mb-4 flex items-end justify-between border-b-2 border-slate-900 pb-2">
+        <div>
+          <h1 className="text-xl font-extrabold">{state.title}</h1>
+          <p className="text-xs text-slate-600">과학·체육 교과전담 및 특별실 시간표 (출력일: {new Date().toLocaleDateString('ko-KR')})</p>
+        </div>
+        <div className="text-right text-[11px] text-slate-600">
+          퇴계초등학교
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        {state.teachers.map((teacher) => (
+          <div key={teacher.id} className="break-inside-avoid rounded border border-slate-400">
+            <div className="border-b border-slate-400 bg-slate-100 px-2 py-1 text-center text-xs font-bold">
+              {teacher.name} ({teacher.subject === 'science' ? '과학' : '체육'})
+            </div>
+            <table className="w-full table-fixed border-collapse text-center text-[10px]">
+              <thead>
+                <tr className="border-b border-slate-300 bg-slate-50">
+                  <th className="w-8 border-r border-slate-300 py-0.5">교시</th>
+                  {DAYS.map((d) => (
+                    <th key={d} className="border-r border-slate-300 py-0.5 last:border-r-0">{d}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {PERIODS.map((p) => (
+                  <tr key={p} className="border-b border-slate-200 last:border-b-0">
+                    <td className="border-r border-slate-300 py-1 font-bold">{p}</td>
+                    {DAYS.map((d) => {
+                      const l = state.lessons.find(
+                        (x) => x.teacherId === teacher.id && x.day === d && x.period === p,
+                      );
+                      const room = l?.roomId && l.roomId !== 'classroom' ? roomMap.get(l.roomId) : null;
+                      const iv = l ? getLessonInterval(l, state.schedules) : null;
+                      return (
+                        <td key={d} className="border-r border-slate-200 py-1 last:border-r-0">
+                          {l ? (
+                            <div>
+                              <div className="font-bold">{l.classLabel}</div>
+                              <div className="text-[8px] text-slate-600">
+                                {l.roomId === null ? '미배정' : l.roomId === 'classroom' ? '교실' : room?.shortName}
+                                {iv ? ` · ${iv.startStr}` : ''}
+                              </div>
+                            </div>
+                          ) : null}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

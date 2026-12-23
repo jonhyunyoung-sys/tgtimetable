@@ -1,0 +1,524 @@
+import {
+  Conflict,
+  DAYS,
+  DayOfWeek,
+  GradeNumber,
+  GradeSchedule,
+  Lesson,
+  SpecialRoom,
+  TimetableState,
+} from './types.ts';
+
+export function parseTimeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
+}
+
+export function formatMinutes(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export interface LessonInterval {
+  startMin: number;
+  endMin: number;
+  startStr: string;
+  endStr: string;
+  outOfBounds: boolean;
+  missingTime: boolean;
+  afterLunch: boolean;
+}
+
+export function getLessonInterval(
+  lesson: Pick<Lesson, 'grade' | 'day' | 'period'>,
+  schedules: Record<GradeNumber, GradeSchedule>,
+): LessonInterval {
+  const sched = schedules[lesson.grade];
+  if (!sched) {
+    return {
+      startMin: 0,
+      endMin: 0,
+      startStr: '00:00',
+      endStr: '00:00',
+      outOfBounds: true,
+      missingTime: true,
+      afterLunch: false,
+    };
+  }
+  const maxP = sched.maxPeriods[lesson.day] ?? 0;
+  const pt = sched.periods[lesson.period];
+  if (!pt) {
+    return {
+      startMin: 0,
+      endMin: 0,
+      startStr: '--:--',
+      endStr: '--:--',
+      outOfBounds: true,
+      missingTime: true,
+      afterLunch: lesson.period > sched.lunchAfterPeriod,
+    };
+  }
+  return {
+    startMin: parseTimeToMinutes(pt.start),
+    endMin: parseTimeToMinutes(pt.end),
+    startStr: pt.start,
+    endStr: pt.end,
+    outOfBounds: lesson.period < 1 || lesson.period > maxP,
+    missingTime: false,
+    afterLunch: lesson.period > sched.lunchAfterPeriod,
+  };
+}
+
+export function isFlexibleClassLabel(label: string): boolean {
+  const trimmed = label.trim();
+  if (!trimmed) return true;
+  if (trimmed.includes('스강')) return true;
+  // Match concrete numbered class like "4-1", "5-9", "6-10"
+  return !/^[1-6]-\d+$/.test(trimmed);
+}
+
+export function isOffsetGradePeriod(
+  grade: GradeNumber,
+  period: number,
+  schedules: Record<GradeNumber, GradeSchedule>,
+): boolean {
+  const target = schedules[grade]?.periods[period];
+  if (!target) return false;
+  // Compare with 3rd grade baseline (common 3~4학년 timing)
+  const ref = schedules[3]?.periods[period];
+  if (!ref) return false;
+  return target.start !== ref.start || target.end !== ref.end;
+}
+
+interface PositionedEntry {
+  lesson: Lesson;
+  startMin: number;
+  endMin: number;
+  startStr: string;
+  endStr: string;
+}
+
+export function detectConflicts(state: TimetableState): Conflict[] {
+  const conflicts: Conflict[] = [];
+  const roomMap = new Map<string, SpecialRoom>();
+  for (const r of state.rooms) roomMap.set(r.id, r);
+  const teacherMap = new Map(state.teachers.map((t) => [t.id, t]));
+
+  const validByDay = new Map<DayOfWeek, PositionedEntry[]>();
+  for (const d of DAYS) validByDay.set(d, []);
+
+  for (const lesson of state.lessons) {
+    const iv = getLessonInterval(lesson, state.schedules);
+    const teacherName = teacherMap.get(lesson.teacherId)?.name ?? lesson.teacherId;
+
+    if (iv.missingTime || iv.outOfBounds) {
+      const maxP = state.schedules[lesson.grade]?.maxPeriods[lesson.day] ?? 0;
+      conflicts.push({
+        id: `oob:${lesson.id}`,
+        type: 'period_out_of_bounds',
+        severity: 'error',
+        day: lesson.day,
+        teacherId: lesson.teacherId,
+        classLabel: lesson.classLabel,
+        startMin: iv.missingTime ? undefined : iv.startMin,
+        endMin: iv.missingTime ? undefined : iv.endMin,
+        message: `${lesson.grade}학년 ${lesson.day} ${lesson.period}교시 불가`,
+        detail: `${teacherName} · ${lesson.classLabel} (${lesson.grade}학년 ${lesson.day}요일은 ${maxP}교시까지만 운영)`,
+        lessonIds: [lesson.id],
+      });
+    }
+
+    if (lesson.roomId === null) {
+      conflicts.push({
+        id: `unassigned:${lesson.id}`,
+        type: 'room_unassigned',
+        severity: 'warning',
+        day: lesson.day,
+        teacherId: lesson.teacherId,
+        classLabel: lesson.classLabel,
+        startMin: iv.missingTime ? undefined : iv.startMin,
+        endMin: iv.missingTime ? undefined : iv.endMin,
+        message: `특별실 미배정 (${lesson.classLabel})`,
+        detail: `${lesson.day} ${lesson.period}교시(${iv.startStr}~${iv.endStr}) · ${teacherName}`,
+        lessonIds: [lesson.id],
+      });
+    } else if (lesson.roomId !== 'classroom' && !roomMap.has(lesson.roomId)) {
+      conflicts.push({
+        id: `missingroom:${lesson.id}`,
+        type: 'room_unassigned',
+        severity: 'warning',
+        day: lesson.day,
+        teacherId: lesson.teacherId,
+        classLabel: lesson.classLabel,
+        startMin: iv.missingTime ? undefined : iv.startMin,
+        endMin: iv.missingTime ? undefined : iv.endMin,
+        message: `삭제된 특별실 참조 (${lesson.classLabel})`,
+        detail: `${lesson.day} ${lesson.period}교시 · ${teacherName}`,
+        lessonIds: [lesson.id],
+      });
+    }
+
+    if (!iv.missingTime) {
+      validByDay.get(lesson.day)?.push({
+        lesson,
+        startMin: iv.startMin,
+        endMin: iv.endMin,
+        startStr: iv.startStr,
+        endStr: iv.endStr,
+      });
+    }
+  }
+
+  for (const day of DAYS) {
+    const entries = validByDay.get(day) ?? [];
+
+    // 1. Room overflow & tight-gap checks via real-clock sweep-line
+    const byRoom = new Map<string, PositionedEntry[]>();
+    for (const e of entries) {
+      const rid = e.lesson.roomId;
+      if (!rid || rid === 'classroom' || !roomMap.has(rid)) continue;
+      if (!byRoom.has(rid)) byRoom.set(rid, []);
+      byRoom.get(rid)!.push(e);
+    }
+
+    for (const [roomId, roomEntries] of byRoom) {
+      const room = roomMap.get(roomId)!;
+      const cap = Math.max(1, room.capacity);
+
+      // Collect boundary timestamps
+      const points = Array.from(
+        new Set(roomEntries.flatMap((e) => [e.startMin, e.endMin])),
+      ).sort((a, b) => a - b);
+
+      // Track overflow segments, merging adjacent overflow intervals with identical lesson sets
+      let openSeg: {
+        startMin: number;
+        endMin: number;
+        lessonIds: string[];
+        key: string;
+        labels: string[];
+      } | null = null;
+
+      for (let i = 0; i < points.length - 1; i++) {
+        const s = points[i];
+        const t = points[i + 1];
+        if (t <= s) continue;
+        const active = roomEntries.filter((e) => e.startMin < t && e.endMin > s);
+        if (active.length > cap) {
+          const ids = active.map((a) => a.lesson.id).sort();
+          const key = ids.join(',');
+          const labels = active.map(
+            (a) =>
+              `${a.lesson.classLabel}(${teacherMap.get(a.lesson.teacherId)?.name ?? ''}, ${a.startStr}~${a.endStr})`,
+          );
+          if (openSeg && openSeg.endMin === s && openSeg.key === key) {
+            openSeg.endMin = t;
+          } else {
+            if (openSeg) {
+              conflicts.push({
+                id: `overflow:${day}:${roomId}:${openSeg.startMin}:${openSeg.endMin}`,
+                type: 'room_overflow',
+                severity: 'error',
+                day,
+                roomId,
+                startMin: openSeg.startMin,
+                endMin: openSeg.endMin,
+                message: `${room.name} 정원 초과 (${openSeg.lessonIds.length}/${cap}반)`,
+                detail: `${day} ${formatMinutes(openSeg.startMin)}~${formatMinutes(openSeg.endMin)} (${openSeg.endMin - openSeg.startMin}분 겹침) · ${openSeg.labels.join(' / ')}`,
+                lessonIds: openSeg.lessonIds,
+              });
+            }
+            openSeg = { startMin: s, endMin: t, lessonIds: ids, key, labels };
+          }
+        } else if (openSeg) {
+          conflicts.push({
+            id: `overflow:${day}:${roomId}:${openSeg.startMin}:${openSeg.endMin}`,
+            type: 'room_overflow',
+            severity: 'error',
+            day,
+            roomId,
+            startMin: openSeg.startMin,
+            endMin: openSeg.endMin,
+            message: `${room.name} 정원 초과 (${openSeg.lessonIds.length}/${cap}반)`,
+            detail: `${day} ${formatMinutes(openSeg.startMin)}~${formatMinutes(openSeg.endMin)} (${openSeg.endMin - openSeg.startMin}분 겹침) · ${openSeg.labels.join(' / ')}`,
+            lessonIds: openSeg.lessonIds,
+          });
+          openSeg = null;
+        }
+      }
+      if (openSeg) {
+        conflicts.push({
+          id: `overflow:${day}:${roomId}:${openSeg.startMin}:${openSeg.endMin}`,
+          type: 'room_overflow',
+          severity: 'error',
+          day,
+          roomId,
+          startMin: openSeg.startMin,
+          endMin: openSeg.endMin,
+          message: `${room.name} 정원 초과 (${openSeg.lessonIds.length}/${cap}반)`,
+          detail: `${day} ${formatMinutes(openSeg.startMin)}~${formatMinutes(openSeg.endMin)} (${openSeg.endMin - openSeg.startMin}분 겹침) · ${openSeg.labels.join(' / ')}`,
+          lessonIds: openSeg.lessonIds,
+        });
+      }
+
+      // Tight-gap warning (0 <= gap < 5 min) between DIFFERENT classes/teachers
+      const sorted = [...roomEntries].sort((a, b) => a.startMin - b.startMin);
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 1; j < sorted.length; j++) {
+          const a = sorted[i];
+          const b = sorted[j];
+          const gap = b.startMin - a.endMin;
+          if (gap >= 5) break; // sorted by startMin, further ones only later
+          if (gap < 0) continue; // overlap is handled above
+          // Skip same teacher + same class (consecutive block like 4-7 4~5교시)
+          if (a.lesson.teacherId === b.lesson.teacherId && a.lesson.classLabel === b.lesson.classLabel) {
+            continue;
+          }
+          // Skip if room capacity allows seamless swap (only warn if combined active >= cap + 1 would occur during overlap)
+          const hasFreeCapacity = cap >= 2 && roomEntries.filter((e) => e.startMin < b.endMin && e.endMin > a.startMin).length <= cap;
+          if (hasFreeCapacity) continue;
+
+          conflicts.push({
+            id: `gap:${day}:${roomId}:${a.lesson.id}:${b.lesson.id}`,
+            type: 'room_tight_gap',
+            severity: 'warning',
+            day,
+            roomId,
+            startMin: a.endMin,
+            endMin: b.startMin,
+            message: `${room.shortName} 교체 여유 부족 (${gap}분)`,
+            detail: `${day} ${a.lesson.classLabel}(~${a.endStr}) → ${b.lesson.classLabel}(${b.startStr}~) · 정리/이동 시간 부족`,
+            lessonIds: [a.lesson.id, b.lesson.id],
+          });
+        }
+      }
+    }
+
+    // 2. Teacher overlap check (real clock time)
+    const byTeacher = new Map<string, PositionedEntry[]>();
+    for (const e of entries) {
+      if (!byTeacher.has(e.lesson.teacherId)) byTeacher.set(e.lesson.teacherId, []);
+      byTeacher.get(e.lesson.teacherId)!.push(e);
+    }
+    for (const [teacherId, tEntries] of byTeacher) {
+      const sorted = [...tEntries].sort((a, b) => a.startMin - b.startMin);
+      const tName = teacherMap.get(teacherId)?.name ?? teacherId;
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 1; j < sorted.length; j++) {
+          const a = sorted[i];
+          const b = sorted[j];
+          if (b.startMin >= a.endMin) break;
+          const ovStart = Math.max(a.startMin, b.startMin);
+          const ovEnd = Math.min(a.endMin, b.endMin);
+          conflicts.push({
+            id: `teacher:${day}:${teacherId}:${a.lesson.id}:${b.lesson.id}`,
+            type: 'teacher_overlap',
+            severity: 'error',
+            day,
+            teacherId,
+            startMin: ovStart,
+            endMin: ovEnd,
+            message: `${tName} 교사 시간 중복`,
+            detail: `${day} ${formatMinutes(ovStart)}~${formatMinutes(ovEnd)} · ${a.lesson.classLabel}(${a.startStr}~${a.endStr}) / ${b.lesson.classLabel}(${b.startStr}~${b.endStr})`,
+            lessonIds: [a.lesson.id, b.lesson.id],
+          });
+        }
+      }
+    }
+
+    // 3. Class overlap check (exact numbered classes only; skip flexible pools like '3-스강'/'4-스강')
+    const byClass = new Map<string, PositionedEntry[]>();
+    for (const e of entries) {
+      if (isFlexibleClassLabel(e.lesson.classLabel)) continue;
+      const key = e.lesson.classLabel.trim();
+      if (!byClass.has(key)) byClass.set(key, []);
+      byClass.get(key)!.push(e);
+    }
+    for (const [classLabel, cEntries] of byClass) {
+      const sorted = [...cEntries].sort((a, b) => a.startMin - b.startMin);
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 1; j < sorted.length; j++) {
+          const a = sorted[i];
+          const b = sorted[j];
+          if (b.startMin >= a.endMin) break;
+          const ovStart = Math.max(a.startMin, b.startMin);
+          const ovEnd = Math.min(a.endMin, b.endMin);
+          const tA = teacherMap.get(a.lesson.teacherId)?.name ?? '';
+          const tB = teacherMap.get(b.lesson.teacherId)?.name ?? '';
+          conflicts.push({
+            id: `class:${day}:${classLabel}:${a.lesson.id}:${b.lesson.id}`,
+            type: 'class_overlap',
+            severity: 'error',
+            day,
+            classLabel,
+            startMin: ovStart,
+            endMin: ovEnd,
+            message: `${classLabel}반 수업 중복`,
+            detail: `${day} ${formatMinutes(ovStart)}~${formatMinutes(ovEnd)} · ${tA}(${a.lesson.subject === 'science' ? '과학' : '체육'}) / ${tB}(${b.lesson.subject === 'science' ? '과학' : '체육'})`,
+            lessonIds: [a.lesson.id, b.lesson.id],
+          });
+        }
+      }
+    }
+  }
+
+  // Sort: errors first, then by day order, then by time
+  const dayRank = new Map(DAYS.map((d, i) => [d, i]));
+  conflicts.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'error' ? -1 : 1;
+    const typeOrder: Record<Conflict['type'], number> = {
+      room_overflow: 0,
+      teacher_overlap: 1,
+      class_overlap: 2,
+      period_out_of_bounds: 3,
+      room_tight_gap: 4,
+      room_unassigned: 5,
+    };
+    if (typeOrder[a.type] !== typeOrder[b.type]) return typeOrder[a.type] - typeOrder[b.type];
+    const da = dayRank.get(a.day) ?? 0;
+    const db = dayRank.get(b.day) ?? 0;
+    if (da !== db) return da - db;
+    return (a.startMin ?? 9999) - (b.startMin ?? 9999);
+  });
+
+  return conflicts;
+}
+
+export interface RoomAvailability {
+  room: SpecialRoom;
+  status: 'available' | 'partial' | 'tight-gap' | 'full';
+  peakUsed: number;
+  capacity: number;
+  overlapping: Array<{
+    lesson: Lesson;
+    teacherName: string;
+    startStr: string;
+    endStr: string;
+  }>;
+  tightGapLessons: Array<{
+    lesson: Lesson;
+    gapMin: number;
+    startStr: string;
+    endStr: string;
+  }>;
+}
+
+export function getRoomAvailability(
+  state: TimetableState,
+  day: DayOfWeek,
+  grade: GradeNumber,
+  period: number,
+  excludeLessonId?: string,
+  ignoreTeacherIdForGap?: string,
+  ignoreClassLabelForGap?: string,
+): RoomAvailability[] {
+  const targetIv = getLessonInterval({ day, grade, period }, state.schedules);
+  const teacherMap = new Map(state.teachers.map((t) => [t.id, t]));
+
+  return state.rooms.map((room) => {
+    if (targetIv.missingTime) {
+      return {
+        room,
+        status: 'available',
+        peakUsed: 0,
+        capacity: room.capacity,
+        overlapping: [],
+        tightGapLessons: [],
+      };
+    }
+
+    const sameRoom = state.lessons.filter(
+      (l) => l.id !== excludeLessonId && l.day === day && l.roomId === room.id,
+    );
+
+    const overlapping: RoomAvailability['overlapping'] = [];
+    const tightGapLessons: RoomAvailability['tightGapLessons'] = [];
+
+    const activeIntervals: Array<{ startMin: number; endMin: number }> = [];
+
+    for (const l of sameRoom) {
+      const iv = getLessonInterval(l, state.schedules);
+      if (iv.missingTime) continue;
+      if (iv.startMin < targetIv.endMin && iv.endMin > targetIv.startMin) {
+        overlapping.push({
+          lesson: l,
+          teacherName: teacherMap.get(l.teacherId)?.name ?? '',
+          startStr: iv.startStr,
+          endStr: iv.endStr,
+        });
+        activeIntervals.push({ startMin: iv.startMin, endMin: iv.endMin });
+      } else {
+        const gapAfter = targetIv.startMin - iv.endMin;
+        const gapBefore = iv.startMin - targetIv.endMin;
+        const gap = gapAfter >= 0 ? gapAfter : gapBefore;
+        if (gap >= 0 && gap < 5) {
+          const isSameConsecutive =
+            ignoreTeacherIdForGap &&
+            ignoreClassLabelForGap &&
+            l.teacherId === ignoreTeacherIdForGap &&
+            l.classLabel === ignoreClassLabelForGap;
+          if (!isSameConsecutive) {
+            tightGapLessons.push({
+              lesson: l,
+              gapMin: gap,
+              startStr: iv.startStr,
+              endStr: iv.endStr,
+            });
+          }
+        }
+      }
+    }
+
+    // Compute peak concurrent count within [targetIv.startMin, targetIv.endMin)
+    let peakUsed = 0;
+    const pts = Array.from(
+      new Set([
+        targetIv.startMin,
+        targetIv.endMin,
+        ...activeIntervals.flatMap((x) => [
+          Math.max(x.startMin, targetIv.startMin),
+          Math.min(x.endMin, targetIv.endMin),
+        ]),
+      ]),
+    ).sort((a, b) => a - b);
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const s = pts[i];
+      const t = pts[i + 1];
+      if (t <= s) continue;
+      const cnt = activeIntervals.filter((x) => x.startMin < t && x.endMin > s).length;
+      if (cnt > peakUsed) peakUsed = cnt;
+    }
+
+    let status: RoomAvailability['status'] = 'available';
+    if (peakUsed >= room.capacity) {
+      status = 'full';
+    } else if (peakUsed > 0) {
+      status = 'partial';
+    } else if (tightGapLessons.length > 0 && room.capacity === 1) {
+      status = 'tight-gap';
+    }
+
+    return {
+      room,
+      status,
+      peakUsed,
+      capacity: room.capacity,
+      overlapping,
+      tightGapLessons,
+    };
+  });
+}
+
+export function buildLessonConflictMap(conflicts: Conflict[]): Map<string, Conflict[]> {
+  const map = new Map<string, Conflict[]>();
+  for (const c of conflicts) {
+    for (const id of c.lessonIds) {
+      if (!map.has(id)) map.set(id, []);
+      map.get(id)!.push(c);
+    }
+  }
+  return map;
+}

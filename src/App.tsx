@@ -1,0 +1,436 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  CalendarRange,
+  GraduationCap,
+  LayoutGrid,
+  Loader2,
+  PanelRightClose,
+  PanelRightOpen,
+  Settings,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import {
+  Collaborator,
+  Conflict,
+  DayOfWeek,
+  Lesson,
+  MemoTag,
+  RoomId,
+  SubjectType,
+} from '../shared/types.ts';
+import { detectConflicts } from '../shared/conflicts.ts';
+import { useCollabTimetable } from './hooks/useCollabTimetable.ts';
+import { IdentityModal } from './components/IdentityModal.tsx';
+import { LessonEditorDraft, LessonEditorModal } from './components/LessonEditorModal.tsx';
+import { TimelineView } from './components/TimelineView.tsx';
+import { TeacherGridView } from './components/TeacherGridView.tsx';
+import { ClassAuditView } from './components/ClassAuditView.tsx';
+import { CollabSidebar } from './components/CollabSidebar.tsx';
+import { SettingsView } from './components/SettingsView.tsx';
+import { PrintSheet } from './components/PrintSheet.tsx';
+
+type ActiveTab = 'timeline' | 'teachers' | 'classes' | 'settings';
+
+const STORAGE_KEY = 'tgtimetable_user_v1';
+
+function loadSavedUser(): Collaborator | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Collaborator;
+    if (parsed && parsed.id && parsed.name) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function App() {
+  const [user, setUser] = useState<Collaborator | null>(() => loadSavedUser());
+  const [showIdentityModal, setShowIdentityModal] = useState<boolean>(() => !loadSavedUser());
+  const [tab, setTab] = useState<ActiveTab>('timeline');
+  const [selectedDay, setSelectedDay] = useState<DayOfWeek>('화');
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [editorDraft, setEditorDraft] = useState<LessonEditorDraft | null>(null);
+
+  const boardId = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('board') || 'main';
+  }, []);
+
+  const collab = useCollabTimetable(boardId, user);
+  const { state } = collab;
+
+  const conflicts = useMemo(() => (state ? detectConflicts(state) : []), [state]);
+  const errorCount = conflicts.filter((c) => c.severity === 'error').length;
+  const warnCount = conflicts.filter((c) => c.severity === 'warning').length;
+
+  // Deduplicate active collaborators (show self + connected peers)
+  const uniquePresences = useMemo(() => {
+    const byId = new Map<string, (typeof collab.presences)[number]>();
+    for (const p of collab.presences) {
+      if (p.name === '접속 중') continue;
+      byId.set(p.id, p);
+    }
+    return Array.from(byId.values());
+  }, [collab.presences]);
+
+  useEffect(() => {
+    if (!editorDraft) {
+      collab.setFocus({ view: tab });
+    }
+  }, [tab, editorDraft, collab.setFocus]);
+
+  const handleSaveUser = (next: Collaborator) => {
+    setUser(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    setShowIdentityModal(false);
+  };
+
+  const handleOpenEditor = (draft: LessonEditorDraft) => {
+    setEditorDraft(draft);
+    collab.setFocus({
+      view: tab,
+      teacherId: draft.existingLesson?.teacherId ?? draft.teacherId,
+      day: draft.existingLesson?.day ?? draft.day,
+      period: draft.existingLesson?.period ?? draft.period,
+      lessonId: draft.existingLesson?.id,
+    });
+  };
+
+  const handleSaveLessons = (lessons: Lesson[], summary: string) => {
+    if (lessons.length === 1) {
+      collab.dispatch({ type: 'UPSERT_LESSON', lesson: lessons[0] }, summary);
+    } else {
+      collab.dispatch({ type: 'UPSERT_LESSONS_BATCH', lessons }, summary);
+    }
+    setEditorDraft(null);
+  };
+
+  const handleDeleteLesson = (lessonId: string, summary: string) => {
+    collab.dispatch({ type: 'DELETE_LESSON', lessonId }, summary);
+    setEditorDraft(null);
+  };
+
+  const handleMoveLessonRoom = (lessonId: string, roomId: RoomId, summary: string) => {
+    collab.dispatch({ type: 'ASSIGN_ROOM', lessonId, roomId }, summary);
+  };
+
+  const handleJumpToConflict = (c: Conflict) => {
+    setSelectedDay(c.day);
+    if (c.type === 'room_overflow' || c.type === 'room_tight_gap') {
+      setTab('timeline');
+    } else if (c.lessonIds[0] && state) {
+      const lesson = state.lessons.find((l) => l.id === c.lessonIds[0]);
+      if (lesson) handleOpenEditor({ existingLesson: lesson });
+    }
+  };
+
+  const handleAddMemo = (tag: MemoTag, text: string) => {
+    collab.dispatch(
+      {
+        type: 'ADD_MEMO',
+        memo: {
+          id: `m_${Date.now().toString(36)}`,
+          authorName: user?.name ?? '협업자',
+          authorColor: user?.color ?? '#6366F1',
+          tag,
+          text,
+          createdAt: new Date().toISOString(),
+          resolved: false,
+        },
+      },
+      `메모 등록 (${tag})`,
+    );
+  };
+
+  const handleAutoAssign = () => {
+    collab.dispatch({ type: 'AUTO_ASSIGN_ROOMS', onlyUnassigned: true }, '미배정 특별실 자동배정');
+  };
+
+  if (!state) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+        <Loader2 className="h-7 w-7 animate-spin text-teal-600" />
+        <div className="text-sm font-semibold">실시간 시간표를 불러오는 중...</div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="no-print flex h-screen flex-col overflow-hidden bg-slate-50">
+        {/* Top Header */}
+        <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 shadow-2xs">
+          {/* Left: Brand & Nav */}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
+                <CalendarRange className="h-5 w-5" />
+              </div>
+              <div className="hidden sm:block">
+                <div className="flex items-center gap-1.5">
+                  <h1 className="text-sm font-extrabold leading-tight text-slate-900">
+                    퇴계초 특별실 시간표
+                  </h1>
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                    v{collab.version}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">과학·체육 중심 실시간 3인 협업</p>
+              </div>
+            </div>
+
+            <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold">
+              {([
+                ['timeline', '특별실 타임라인', CalendarClock],
+                ['teachers', '전담교사 그리드', LayoutGrid],
+                ['classes', '학급별 시정표', GraduationCap],
+                ['settings', '설정 · 백업', Settings],
+              ] as const).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition sm:px-3 ${
+                    tab === key
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">{label}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {/* Right: Status, Presence, Conflict pill, Sidebar toggle */}
+          <div className="flex items-center gap-2">
+            {/* Conflict summary pill */}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${
+                errorCount > 0
+                  ? 'bg-rose-100 text-rose-800 hover:bg-rose-200'
+                  : warnCount > 0
+                    ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                    : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+              }`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {errorCount > 0
+                ? `충돌 ${errorCount} · 미배정 ${warnCount}`
+                : warnCount > 0
+                  ? `미배정·주의 ${warnCount}`
+                  : '충돌 0'}
+            </button>
+
+            {/* Live collaborators */}
+            <div className="hidden items-center -space-x-1.5 sm:flex" title="현재 접속 중인 협업자">
+              {uniquePresences.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold text-white shadow-2xs"
+                  style={{ backgroundColor: p.color }}
+                  title={`${p.name} (${p.role})`}
+                >
+                  {p.name.slice(0, 1)}
+                </div>
+              ))}
+            </div>
+
+            {/* Connection badge */}
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold ${
+                collab.status === 'connected'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-slate-100 text-slate-500'
+              }`}
+              title={collab.status === 'connected' ? '실시간 동기화 연결됨' : '재연결 중'}
+            >
+              {collab.status === 'connected' ? (
+                <Wifi className="h-3 w-3" />
+              ) : (
+                <WifiOff className="h-3 w-3" />
+              )}
+              <span className="hidden xl:inline">
+                {collab.status === 'connected' ? `${Math.max(1, uniquePresences.length)}명 접속` : '연결중'}
+              </span>
+            </span>
+
+            {/* Current user switcher */}
+            <button
+              type="button"
+              onClick={() => setShowIdentityModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            >
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: user?.color ?? '#64748B' }}
+              />
+              <span className="max-w-[80px] truncate">{user?.name ?? '역할 선택'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((v) => !v)}
+              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+              title={sidebarOpen ? '협업 패널 접기' : '협업 패널 열기'}
+            >
+              {sidebarOpen ? (
+                <PanelRightClose className="h-4 w-4" />
+              ) : (
+                <PanelRightOpen className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        {/* Main Workspace */}
+        <div className="relative flex flex-1 overflow-hidden">
+          <main className="flex-1 overflow-auto p-3 sm:p-4">
+            {tab === 'timeline' && (
+              <TimelineView
+                state={state}
+                conflicts={conflicts}
+                selectedDay={selectedDay}
+                onSelectDay={setSelectedDay}
+                onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
+                onAddAtRoom={(day, roomId, subject: SubjectType) => {
+                  const defaultTeacher = state.teachers.find((t) => t.subject === subject);
+                  handleOpenEditor({
+                    teacherId: defaultTeacher?.id,
+                    day,
+                    roomId,
+                    defaultDoubleBlock: subject === 'science',
+                  });
+                }}
+                onMoveLessonRoom={handleMoveLessonRoom}
+                onAutoAssign={handleAutoAssign}
+              />
+            )}
+
+            {tab === 'teachers' && (
+              <TeacherGridView
+                state={state}
+                conflicts={conflicts}
+                presences={uniquePresences}
+                currentUserId={user?.id ?? ''}
+                onClickCell={(teacherId, day, period, existing, defaultDouble) =>
+                  handleOpenEditor({
+                    existingLesson: existing,
+                    teacherId,
+                    day,
+                    period,
+                    defaultDoubleBlock: defaultDouble,
+                  })
+                }
+                onSwapOrMove={(sourceLessonId, targetTeacherId, targetDay, targetPeriod, summary) =>
+                  collab.dispatch(
+                    {
+                      type: 'MOVE_OR_SWAP_LESSON',
+                      sourceLessonId,
+                      targetTeacherId,
+                      targetDay,
+                      targetPeriod,
+                    },
+                    summary,
+                  )
+                }
+                onAutoAssign={handleAutoAssign}
+                onAddTeacher={() => setTab('settings')}
+              />
+            )}
+
+            {tab === 'classes' && (
+              <ClassAuditView
+                state={state}
+                conflicts={conflicts}
+                onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
+              />
+            )}
+
+            {tab === 'settings' && (
+              <SettingsView
+                state={state}
+                snapshots={collab.snapshots}
+                onDispatch={collab.dispatch}
+                onSaveSnapshot={collab.saveSnapshot}
+                onLoadSnapshot={collab.loadSnapshot}
+                onDeleteSnapshot={collab.deleteSnapshot}
+                onPrint={() => window.print()}
+              />
+            )}
+          </main>
+
+          {sidebarOpen && (
+            <div className="fixed inset-y-0 right-0 z-40 w-[330px] max-w-[92vw] shadow-2xl lg:static lg:z-auto lg:shadow-none">
+              <CollabSidebar
+                conflicts={conflicts}
+                history={collab.history}
+                memos={state.memos}
+                onJumpToConflict={handleJumpToConflict}
+                onUndo={collab.undo}
+                onAddMemo={handleAddMemo}
+                onToggleMemo={(memoId) =>
+                  collab.dispatch({ type: 'TOGGLE_MEMO_RESOLVED', memoId }, '메모 상태 변경')
+                }
+                onDeleteMemo={(memoId) =>
+                  collab.dispatch({ type: 'DELETE_MEMO', memoId }, '메모 삭제')
+                }
+                onCloseMobile={() => setSidebarOpen(false)}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Realtime toast */}
+        {collab.toast && (
+          <div
+            className={`fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg ${
+              collab.toast.tone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
+            }`}
+          >
+            <span>{collab.toast.text}</span>
+            <button type="button" onClick={collab.clearToast} className="opacity-70 hover:opacity-100">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Print sheet */}
+      <PrintSheet state={state} />
+
+      {/* Identity modal */}
+      {showIdentityModal && (
+        <IdentityModal
+          currentUser={user}
+          onSelect={handleSaveUser}
+          onClose={user ? () => setShowIdentityModal(false) : undefined}
+        />
+      )}
+
+      {/* Lesson editor modal */}
+      {editorDraft && (
+        <LessonEditorModal
+          state={state}
+          draft={editorDraft}
+          onSave={handleSaveLessons}
+          onDelete={handleDeleteLesson}
+          onClose={() => setEditorDraft(null)}
+        />
+      )}
+    </>
+  );
+}
