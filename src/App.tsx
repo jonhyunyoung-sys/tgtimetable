@@ -9,6 +9,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Settings,
+  Table2,
   Users,
   Wifi,
   WifiOff,
@@ -30,6 +31,7 @@ import { useCollabTimetable } from './hooks/useCollabTimetable.ts';
 import { IdentityModal } from './components/IdentityModal.tsx';
 import { LessonEditorDraft, LessonEditorModal } from './components/LessonEditorModal.tsx';
 import { TimelineView } from './components/TimelineView.tsx';
+import { RoomWeeklyView } from './components/RoomWeeklyView.tsx';
 import { TeacherGridView } from './components/TeacherGridView.tsx';
 import { ClassAuditView } from './components/ClassAuditView.tsx';
 import { CollabSidebar } from './components/CollabSidebar.tsx';
@@ -37,7 +39,7 @@ import { SettingsView } from './components/SettingsView.tsx';
 import { PrintSheet } from './components/PrintSheet.tsx';
 import { ClassCountModal } from './components/ClassCountModal.tsx';
 
-type ActiveTab = 'timeline' | 'teachers' | 'classes' | 'settings';
+type ActiveTab = 'timeline' | 'rooms' | 'teachers' | 'classes' | 'settings';
 
 const STORAGE_KEY = 'tgtimetable_user_v1';
 
@@ -216,6 +218,7 @@ export function App() {
             <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold">
               {([
                 ['timeline', '특별실 타임라인', CalendarClock],
+                ['rooms', '특별실 주간표', Table2],
                 ['teachers', '전담교사 그리드', LayoutGrid],
                 ['classes', '학급별 시정표', GraduationCap],
                 ['settings', '설정 · 백업', Settings],
@@ -350,6 +353,35 @@ export function App() {
                   });
                 }}
                 onMoveLessonRoom={handleMoveLessonRoom}
+                onAutoAssign={handleAutoAssign}
+              />
+            )}
+
+            {tab === 'rooms' && (
+              <RoomWeeklyView
+                state={state}
+                conflicts={conflicts}
+                presences={uniquePresences}
+                currentUserId={user?.id ?? ''}
+                onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
+                onAddAtRoomPeriod={(day, period, roomId) => {
+                  const room = state.rooms.find((r) => r.id === roomId);
+                  const subject = room?.category ?? 'science';
+                  const defaultTeacher = state.teachers.find((t) => t.subject === subject);
+                  handleOpenEditor({
+                    teacherId: defaultTeacher?.id,
+                    day,
+                    period,
+                    roomId,
+                    defaultDoubleBlock: subject === 'science',
+                  });
+                }}
+                onMoveLesson={(lesson, summary) =>
+                  collab.dispatch({ type: 'UPSERT_LESSON', lesson }, summary)
+                }
+                onSyncPeriodLessons={(upserts, deleteIds, summary) =>
+                  collab.dispatch({ type: 'SYNC_PERIOD_LESSONS', upserts, deleteIds }, summary)
+                }
                 onAutoAssign={handleAutoAssign}
               />
             )}

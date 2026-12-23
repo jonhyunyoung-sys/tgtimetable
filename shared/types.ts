@@ -109,7 +109,7 @@ export interface Collaborator {
 }
 
 export interface FocusTarget {
-  view: 'timeline' | 'teachers' | 'classes' | 'settings';
+  view: 'timeline' | 'rooms' | 'teachers' | 'classes' | 'settings';
   teacherId?: string;
   day?: DayOfWeek;
   period?: number;
@@ -146,6 +146,7 @@ export interface SnapshotSummary {
 export type TimetableAction =
   | { type: 'UPSERT_LESSON'; lesson: Lesson }
   | { type: 'UPSERT_LESSONS_BATCH'; lessons: Lesson[] }
+  | { type: 'SYNC_PERIOD_LESSONS'; upserts: Lesson[]; deleteIds: string[] }
   | { type: 'DELETE_LESSON'; lessonId: string }
   | {
       type: 'MOVE_OR_SWAP_LESSON';

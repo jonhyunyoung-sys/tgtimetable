@@ -544,3 +544,91 @@ export function buildLessonConflictMap(conflicts: Conflict[]): Map<string, Confl
   }
   return map;
 }
+
+/**
+ * Simulate applying deleteIds + upserts to baseState and return conflicts
+ * touching any upserted lesson (errors and room_tight_gap warnings).
+ */
+export function validatePeriodBatch(
+  baseState: TimetableState,
+  upserts: Lesson[],
+  deleteIds: string[],
+): Conflict[] {
+  const deleteSet = new Set(deleteIds);
+  const byId = new Map<string, Lesson>();
+  for (const l of baseState.lessons) {
+    if (!deleteSet.has(l.id)) byId.set(l.id, l);
+  }
+  for (const l of upserts) {
+    byId.set(l.id, l);
+  }
+  const simState: TimetableState = { ...baseState, lessons: Array.from(byId.values()) };
+  const allConflicts = detectConflicts(simState);
+  const upsertIds = new Set(upserts.map((l) => l.id));
+  const touchedRoomsByDay = new Set<string>();
+  for (const l of upserts) {
+    if (l.roomId && l.roomId !== 'classroom') {
+      touchedRoomsByDay.add(`${l.day}:${l.roomId}`);
+    }
+  }
+
+  return allConflicts.filter((c) => {
+    if (c.type === 'room_unassigned' || c.type === 'class_out_of_range') return false;
+    if (c.lessonIds.some((id) => upsertIds.has(id))) return true;
+    if (c.roomId && touchedRoomsByDay.has(`${c.day}:${c.roomId}`)) return true;
+    return false;
+  });
+}
+
+/**
+ * Deterministically assign unassigned lessons at (day, period) to matching
+ * special rooms that still have non-overlapping real-clock capacity.
+ * Returns only the updated lessons whose roomId changed from null to a room.
+ */
+export function computePeriodAutoFill(
+  state: TimetableState,
+  day: DayOfWeek,
+  period: number,
+): Lesson[] {
+  const workingLessons = state.lessons.map((l) => ({ ...l }));
+  const workingState: TimetableState = { ...state, lessons: workingLessons };
+
+  const targets = workingLessons
+    .filter((l) => l.day === day && l.period === period && l.roomId === null)
+    .sort((a, b) => {
+      if (a.subject !== b.subject) return a.subject === 'science' ? -1 : 1;
+      const ivA = getLessonInterval(a, state.schedules);
+      const ivB = getLessonInterval(b, state.schedules);
+      if (ivA.startMin !== ivB.startMin) return ivA.startMin - ivB.startMin;
+      return a.teacherId.localeCompare(b.teacherId);
+    });
+
+  const updated: Lesson[] = [];
+  for (const lesson of targets) {
+    const availabilities = getRoomAvailability(
+      workingState,
+      lesson.day,
+      lesson.grade,
+      lesson.period,
+      lesson.id,
+      lesson.teacherId,
+      lesson.classLabel,
+    ).filter((a) => a.room.category === lesson.subject && a.status !== 'full');
+
+    if (availabilities.length === 0) continue;
+
+    availabilities.sort((x, y) => {
+      const rank = (s: string) => (s === 'available' ? 3 : s === 'partial' ? 2 : 1);
+      const diff = rank(y.status) - rank(x.status);
+      if (diff !== 0) return diff;
+      if (x.peakUsed !== y.peakUsed) return x.peakUsed - y.peakUsed;
+      return x.room.id.localeCompare(y.room.id);
+    });
+
+    const chosen = availabilities[0].room.id;
+    lesson.roomId = chosen;
+    updated.push({ ...lesson });
+  }
+
+  return updated;
+}

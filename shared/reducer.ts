@@ -1,4 +1,4 @@
-import { TimetableAction, TimetableState } from './types.ts';
+import { Lesson, TimetableAction, TimetableState } from './types.ts';
 import { autoAssignRooms } from './seed2026.ts';
 
 export function applyAction(
@@ -22,6 +22,18 @@ export function applyAction(
     case 'UPSERT_LESSONS_BATCH': {
       const byId = new Map(state.lessons.map((l) => [l.id, l]));
       for (const l of action.lessons) {
+        byId.set(l.id, l);
+      }
+      return { ...state, lessons: Array.from(byId.values()), updatedAt: now };
+    }
+
+    case 'SYNC_PERIOD_LESSONS': {
+      const deleteSet = new Set(action.deleteIds);
+      const byId = new Map<string, Lesson>();
+      for (const l of state.lessons) {
+        if (!deleteSet.has(l.id)) byId.set(l.id, l);
+      }
+      for (const l of action.upserts) {
         byId.set(l.id, l);
       }
       return { ...state, lessons: Array.from(byId.values()), updatedAt: now };

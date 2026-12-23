@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectConflicts, getLessonInterval } from './conflicts.ts';
+import { computePeriodAutoFill, detectConflicts, getLessonInterval, validatePeriodBatch } from './conflicts.ts';
 import {
   DEFAULT_ROOMS,
   DEFAULT_SCHEDULES,
@@ -227,5 +227,50 @@ describe('Real-clock bell schedule conflict engine', () => {
     const s2 = applyAction(s1, { type: 'PRUNE_EXCESS_CLASS_LESSONS', grade: 5 });
     expect(s2.lessons.map((l) => l.classLabel)).toEqual(['5-8', '4-스강']);
     expect(detectConflicts(s2).filter((c) => c.type === 'class_out_of_range')).toHaveLength(0);
+  });
+
+  it('validatePeriodBatch allows 5 non-overlapping rooms in 월 1교시 and staggered 4교시 in same lab, rejects overlap', () => {
+    const base = makeEmptyState([]);
+    const fullPeriod: Lesson[] = [
+      { id: 'r1', teacherId: 't-ha', day: '월', period: 1, grade: 4, classLabel: '4-1', subject: 'science', roomId: 'sci-1' },
+      { id: 'r2', teacherId: 't-oh', day: '월', period: 1, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'sci-2' },
+      { id: 'r3', teacherId: 't-lee', day: '월', period: 1, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'gym-4f' },
+      { id: 'r4', teacherId: 't-jung', day: '월', period: 1, grade: 6, classLabel: '6-1', subject: 'pe', roomId: 'gym-2f' },
+      { id: 'r5', teacherId: 't-han', day: '월', period: 1, grade: 3, classLabel: '3-1', subject: 'pe', roomId: 'field' },
+    ];
+    expect(validatePeriodBatch(base, fullPeriod, []).filter((c) => c.severity === 'error')).toHaveLength(0);
+
+    // Staggered 4교시 (5-1 11:30–12:10 & 4-1 12:20–13:00) in same sci-1 -> 0 errors
+    const staggered: Lesson[] = [
+      { id: 's1', teacherId: 't-oh', day: '화', period: 4, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'sci-1' },
+      { id: 's2', teacherId: 't-ha', day: '화', period: 4, grade: 4, classLabel: '4-1', subject: 'science', roomId: 'sci-1' },
+    ];
+    expect(validatePeriodBatch(base, staggered, []).filter((c) => c.severity === 'error')).toHaveLength(0);
+
+    // Same teacher in two rooms -> teacher_overlap error
+    const dupTeacher: Lesson[] = [
+      { id: 'd1', teacherId: 't-oh', day: '월', period: 2, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'sci-1' },
+      { id: 'd2', teacherId: 't-oh', day: '월', period: 2, grade: 5, classLabel: '5-2', subject: 'science', roomId: 'sci-2' },
+    ];
+    expect(validatePeriodBatch(base, dupTeacher, []).some((c) => c.type === 'teacher_overlap')).toBe(true);
+  });
+
+  it('computePeriodAutoFill fills unassigned lessons up to capacity without overflow and SYNC_PERIOD_LESSONS applies atomically', () => {
+    const base = makeEmptyState([
+      { id: 'u1', teacherId: 't-ha', day: '월', period: 1, grade: 4, classLabel: '4-1', subject: 'science', roomId: null },
+      { id: 'u2', teacherId: 't-oh', day: '월', period: 1, grade: 5, classLabel: '5-1', subject: 'science', roomId: null },
+      { id: 'u3', teacherId: 't-yoon', day: '월', period: 1, grade: 6, classLabel: '6-1', subject: 'science', roomId: null },
+      { id: 'keep', teacherId: 't-lee', day: '월', period: 2, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'gym-4f' },
+    ]);
+
+    const filled = computePeriodAutoFill(base, '월', 1);
+    expect(filled).toHaveLength(2); // only 2 science labs available
+    const after = applyAction(base, {
+      type: 'SYNC_PERIOD_LESSONS',
+      upserts: filled,
+      deleteIds: ['keep'],
+    });
+    expect(after.lessons.some((l) => l.id === 'keep')).toBe(false);
+    expect(detectConflicts(after).filter((c) => c.type === 'room_overflow')).toHaveLength(0);
   });
 });
