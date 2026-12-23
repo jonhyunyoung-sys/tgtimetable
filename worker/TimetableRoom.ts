@@ -10,7 +10,7 @@ import {
 } from '../shared/types.ts';
 import { applyAction } from '../shared/reducer.ts';
 import { detectConflicts } from '../shared/conflicts.ts';
-import { build2026Lessons, createInitialState, DEFAULT_ROOMS, DEFAULT_SCHEDULES, DEFAULT_TEACHERS_2026 } from '../shared/seed2026.ts';
+import { create2026AssignedState, createInitialState } from '../shared/seed2026.ts';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -24,26 +24,7 @@ function makeId(prefix: string): string {
 }
 
 function build2026ReferenceSnapshotState(): TimetableState {
-  return {
-    title: '2026학년도 퇴계초 특별실·전담 시간표 (기준안)',
-    year: 2026,
-    updatedAt: new Date().toISOString(),
-    schedules: JSON.parse(JSON.stringify(DEFAULT_SCHEDULES)),
-    rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
-    teachers: DEFAULT_TEACHERS_2026.map((t) => ({ ...t })),
-    lessons: build2026Lessons(),
-    memos: [
-      {
-        id: 'm-ref-2026',
-        authorName: '시스템',
-        authorColor: '#64748B',
-        tag: '전체',
-        text: '2026 전담_시간표(수정)(1).hwp 원본 시간표입니다. 특별실은 미배정 상태로 보관되어 있습니다.',
-        createdAt: new Date().toISOString(),
-        resolved: false,
-      },
-    ],
-  };
+  return create2026AssignedState();
 }
 
 export class TimetableRoom extends DurableObject<Env> {
@@ -99,6 +80,30 @@ export class TimetableRoom extends DurableObject<Env> {
           refConflicts,
           JSON.stringify(refState),
         );
+      } else {
+        // Upgrade legacy snap-2026-ref if all its lessons are still unassigned (roomId === null)
+        const refRow = this.sql
+          .exec(`SELECT state_json FROM snapshots WHERE id = 'snap-2026-ref'`)
+          .toArray();
+        if (refRow.length > 0) {
+          try {
+            const parsedRef = JSON.parse(String(refRow[0].state_json)) as TimetableState;
+            const allNull =
+              parsedRef.lessons.length > 0 && parsedRef.lessons.every((l) => l.roomId === null);
+            if (allNull) {
+              const upgraded = build2026ReferenceSnapshotState();
+              const upgradedConflicts = detectConflicts(upgraded).filter((c) => c.severity === 'error').length;
+              this.sql.exec(
+                `UPDATE snapshots SET state_json = ?, lesson_count = ?, conflict_count = ? WHERE id = 'snap-2026-ref'`,
+                JSON.stringify(upgraded),
+                upgraded.lessons.length,
+                upgradedConflicts,
+              );
+            }
+          } catch {
+            // ignore corrupted snapshot json
+          }
+        }
       }
     });
   }

@@ -368,6 +368,31 @@ function cloneSchedules(src: Record<GradeNumber, GradeSchedule>): Record<GradeNu
   return JSON.parse(JSON.stringify(src)) as Record<GradeNumber, GradeSchedule>;
 }
 
+export function create2026AssignedState(): TimetableState {
+  const base: TimetableState = {
+    title: '2026학년도 퇴계초 특별실·전담 시간표 (올해 기준안)',
+    year: 2026,
+    updatedAt: new Date().toISOString(),
+    schedules: cloneSchedules(DEFAULT_SCHEDULES),
+    rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
+    teachers: DEFAULT_TEACHERS_2026.map((t) => ({ ...t })),
+    lessons: build2026Lessons(),
+    memos: [
+      {
+        id: 'm-ref-2026',
+        authorName: '시스템',
+        authorColor: '#0D9488',
+        tag: '과학실',
+        text: '2026 전담_시간표(수정)(1).hwp 원본 132시간에 특별실 자동배정(123시간)을 반영했습니다. 월 3교시 및 화·수·목·금 1~2교시 과학 3개 반 동시 수업 9시간은 미배정으로 표시됩니다.',
+        createdAt: new Date().toISOString(),
+        resolved: false,
+      },
+    ],
+  };
+
+  return autoAssignRooms(base, true);
+}
+
 export function createInitialState(): TimetableState {
   const base: TimetableState = {
     title: '2027학년도 퇴계초 특별실·전담 시간표',

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   LayoutList,
   Plus,
+  RotateCcw,
   Sparkles,
   Table2,
   XCircle,
@@ -35,6 +36,7 @@ interface RoomWeeklyViewProps {
   onMoveLesson: (lesson: Lesson, summary: string) => void;
   onSyncPeriodLessons: (upserts: Lesson[], deleteIds: string[], summary: string) => void;
   onAutoAssign: () => void;
+  onLoad2026Data: () => void;
 }
 
 export function RoomWeeklyView({
@@ -47,6 +49,7 @@ export function RoomWeeklyView({
   onMoveLesson,
   onSyncPeriodLessons,
   onAutoAssign,
+  onLoad2026Data,
 }: RoomWeeklyViewProps) {
   const [mode, setMode] = useState<'master' | 'perRoom'>('master');
   const [filter, setFilter] = useState<'all' | 'science' | 'pe'>('all');
@@ -85,6 +88,24 @@ export function RoomWeeklyView({
     const map = new Map<string, Lesson[]>();
     for (const l of state.lessons) {
       if (l.roomId !== null) continue;
+      const key = `${l.day}:${l.period}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(l);
+    }
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) =>
+          getLessonInterval(a, state.schedules).startMin -
+          getLessonInterval(b, state.schedules).startMin,
+      );
+    }
+    return map;
+  }, [state.lessons, state.schedules]);
+
+  const classroomByDayPeriod = useMemo(() => {
+    const map = new Map<string, Lesson[]>();
+    for (const l of state.lessons) {
+      if (l.roomId !== 'classroom') continue;
       const key = `${l.day}:${l.period}`;
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(l);
@@ -193,13 +214,30 @@ export function RoomWeeklyView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onAutoAssign}
-          className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-teal-700"
-        >
-          <Sparkles className="h-3.5 w-3.5" /> 미배정 전체 자동배정
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                confirm(
+                  '올해(2026) 전담 시간표 132시간을 특별실 자동배정(123시간 배정·9시간 미배정) 상태로 반영할까요?\n(현재 상태는 변경 이력에서 되돌릴 수 있습니다.)',
+                )
+              ) {
+                onLoad2026Data();
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-500 hover:bg-slate-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> 올해(2026) 자료 반영
+          </button>
+          <button
+            type="button"
+            onClick={onAutoAssign}
+            className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-teal-700"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> 미배정 전체 자동배정
+          </button>
+        </div>
       </div>
 
       <p className="px-1 text-[11px] text-slate-500">
@@ -239,6 +277,12 @@ export function RoomWeeklyView({
                       (r) => (lessonsByRoomDayPeriod.get(`${r.id}:${d}:${p}`)?.length ?? 0) > 0,
                     ).length;
                     const unassigned = unassignedByDayPeriod.get(`${d}:${p}`) ?? [];
+                    const classroomLessons = (classroomByDayPeriod.get(`${d}:${p}`) ?? []).filter(
+                      (l) => filter === 'all' || l.subject === filter,
+                    );
+                    const filteredUnassigned = unassigned.filter(
+                      (l) => filter === 'all' || l.subject === filter,
+                    );
 
                     return (
                       <td
@@ -362,19 +406,96 @@ export function RoomWeeklyView({
                           })}
                         </div>
 
-                        {/* Unassigned pill for this cell */}
-                        {unassigned.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleQuickFillPeriod(d, p)}
-                            className="mt-1 flex w-full items-center justify-between rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-900 hover:bg-amber-100"
-                            title="겹치지 않는 빈 실에 자동 배정"
-                          >
-                            <span>미배정 {unassigned.length}건</span>
-                            <span className="inline-flex items-center gap-0.5 text-amber-700">
-                              <Sparkles className="h-2.5 w-2.5" /> 채우기
+                        {/* Classroom (general) row when present */}
+                        {classroomLessons.length > 0 && (
+                          <div className="mt-1 flex items-start gap-1 rounded-md border border-slate-200 bg-slate-100/70 px-1 py-0.5">
+                            <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-slate-400" />
+                            <span className="w-[46px] shrink-0 truncate pt-0.5 text-[9.5px] font-bold text-slate-600">
+                              교실
                             </span>
-                          </button>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              {classroomLessons.map((l) => {
+                                const t = teacherMap.get(l.teacherId);
+                                const iv = getLessonInterval(l, state.schedules);
+                                return (
+                                  <button
+                                    key={l.id}
+                                    type="button"
+                                    draggable
+                                    onDragStart={() => setDragLesson(l)}
+                                    onDragEnd={() => {
+                                      setDragLesson(null);
+                                      setDragOverCell(null);
+                                    }}
+                                    onClick={() => onEditLesson(l)}
+                                    className="flex w-full items-center justify-between gap-1 rounded bg-white px-1 py-0.5 text-left text-[10px] leading-tight text-slate-800 hover:bg-slate-50"
+                                  >
+                                    <span className="truncate font-extrabold">
+                                      {l.classLabel}
+                                      <span className="ml-1 font-normal opacity-75">{t?.name}</span>
+                                    </span>
+                                    <span className="shrink-0 font-mono text-[8.5px] opacity-60">
+                                      {iv.startStr}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Unassigned section with individual clickable/draggable lesson chips */}
+                        {filteredUnassigned.length > 0 && (
+                          <div className="mt-1 rounded-md border border-dashed border-amber-400 bg-amber-50/80 p-1">
+                            <div className="mb-0.5 flex items-center justify-between gap-1">
+                              <span className="text-[9.5px] font-extrabold text-amber-900">
+                                미배정 {filteredUnassigned.length}건
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickFillPeriod(d, p)}
+                                className="inline-flex items-center gap-0.5 rounded bg-amber-200/80 px-1.5 py-0.5 text-[9px] font-bold text-amber-950 hover:bg-amber-300/80"
+                                title="겹치지 않는 빈 실에 자동 배정"
+                              >
+                                <Sparkles className="h-2.5 w-2.5" /> 자동 채우기
+                              </button>
+                            </div>
+                            <div className="flex flex-col gap-0.5">
+                              {filteredUnassigned.map((u) => {
+                                const t = teacherMap.get(u.teacherId);
+                                const iv = getLessonInterval(u, state.schedules);
+                                return (
+                                  <button
+                                    key={u.id}
+                                    type="button"
+                                    draggable
+                                    onDragStart={() => setDragLesson(u)}
+                                    onDragEnd={() => {
+                                      setDragLesson(null);
+                                      setDragOverCell(null);
+                                    }}
+                                    onClick={() => onEditLesson(u)}
+                                    className={`flex w-full items-center justify-between gap-1 rounded border px-1 py-0.5 text-left text-[9.5px] leading-tight transition hover:shadow-2xs ${
+                                      u.subject === 'science'
+                                        ? 'border-teal-300 bg-white text-teal-950'
+                                        : 'border-orange-300 bg-white text-orange-950'
+                                    }`}
+                                    title="클릭해 편집하거나 위 특별실 행으로 드래그해 배정"
+                                  >
+                                    <span className="truncate font-extrabold">
+                                      {u.classLabel}
+                                      <span className="ml-1 font-normal text-slate-500">
+                                        {t?.name}
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 font-mono text-[8.5px] text-slate-500">
+                                      {iv.startStr}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
                         )}
                       </td>
                     );

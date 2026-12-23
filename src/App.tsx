@@ -27,6 +27,7 @@ import {
   SubjectType,
 } from '../shared/types.ts';
 import { detectConflicts } from '../shared/conflicts.ts';
+import { create2026AssignedState } from '../shared/seed2026.ts';
 import { useCollabTimetable } from './hooks/useCollabTimetable.ts';
 import { IdentityModal } from './components/IdentityModal.tsx';
 import { LessonEditorDraft, LessonEditorModal } from './components/LessonEditorModal.tsx';
@@ -383,6 +384,12 @@ export function App() {
                   collab.dispatch({ type: 'SYNC_PERIOD_LESSONS', upserts, deleteIds }, summary)
                 }
                 onAutoAssign={handleAutoAssign}
+                onLoad2026Data={() =>
+                  collab.dispatch(
+                    { type: 'REPLACE_STATE', state: create2026AssignedState() },
+                    '2026 올해 자료(특별실 자동배정) 반영',
+                  )
+                }
               />
             )}
 
