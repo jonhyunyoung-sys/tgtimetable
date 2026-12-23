@@ -197,12 +197,12 @@ export function App() {
     <>
       <div className="no-print flex h-screen flex-col overflow-hidden bg-slate-50">
         {/* Top Header */}
-        <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 shadow-2xs">
+        <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3.5 py-1.5 shadow-2xs">
           {/* Left: Brand & Nav */}
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
-                <CalendarRange className="h-5 w-5" />
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
+                <CalendarRange className="h-4 w-4" />
               </div>
               <div className="hidden sm:block">
                 <div className="flex items-center gap-1.5">
@@ -324,7 +324,7 @@ export function App() {
 
         {/* Main Workspace */}
         <div className="relative flex flex-1 overflow-hidden">
-          <main className="flex-1 overflow-auto p-3 sm:p-4">
+          <main className="flex-1 overflow-auto p-2 sm:p-2.5">
             {tab === 'timeline' && (
               <TimelineView
                 state={state}

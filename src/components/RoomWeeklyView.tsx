@@ -16,6 +16,7 @@ import {
   Lesson,
   PresenceState,
   RoomId,
+  SpecialRoom,
   TimeBlock,
   TimetableState,
 } from '../../shared/types.ts';
@@ -29,6 +30,43 @@ import {
   isOffsetGradePeriod,
 } from '../../shared/conflicts.ts';
 import { PeriodBatchAssignModal } from './PeriodBatchAssignModal.tsx';
+
+const MASTER_ROOM_ORDER = [
+  'sci-1',
+  'sci-2',
+  'gym-1',
+  'gym-2',
+  'futsal-1',
+  'futsal-2',
+  'gym-2f',
+  'gym-4f',
+  'powercourt',
+];
+
+function getCompactRoomCode(room: SpecialRoom): string {
+  switch (room.id) {
+    case 'sci-1':
+      return '과1';
+    case 'sci-2':
+      return '과2';
+    case 'gym-1':
+      return '체1';
+    case 'gym-2':
+      return '체2';
+    case 'futsal-1':
+      return '풋1';
+    case 'futsal-2':
+      return '풋2';
+    case 'gym-2f':
+      return '2다';
+    case 'gym-4f':
+      return '4다';
+    case 'powercourt':
+      return '파코';
+    default:
+      return room.shortName.slice(0, 2);
+  }
+}
 
 const RULER_GROUPS: Array<{
   label: string;
@@ -110,6 +148,16 @@ export function RoomWeeklyView({
     if (filter === 'all') return state.rooms;
     return state.rooms.filter((r) => r.category === filter);
   }, [state.rooms, filter]);
+
+  const orderedMasterRooms = useMemo(() => {
+    const rank = new Map(MASTER_ROOM_ORDER.map((id, idx) => [id, idx]));
+    return [...visibleRooms].sort((a, b) => {
+      const ra = rank.get(a.id) ?? 999;
+      const rb = rank.get(b.id) ?? 999;
+      if (ra !== rb) return ra - rb;
+      return 0;
+    });
+  }, [visibleRooms]);
 
   const lessonsByRoomDayBlock = useMemo(() => {
     const map = new Map<string, Lesson[]>();
@@ -258,32 +306,32 @@ export function RoomWeeklyView({
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-1.5">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-xs font-bold">
             <button
               type="button"
               onClick={() => setMode('master')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
                 mode === 'master'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Table2 className="h-3.5 w-3.5" /> 통합 주간표 (한 시간대 실 전체)
+              <Table2 className="h-3.5 w-3.5" /> 통합 주간표
             </button>
             <button
               type="button"
               onClick={() => setMode('perRoom')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
                 mode === 'perRoom'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <LayoutList className="h-3.5 w-3.5" /> 실별 주간표 (특별실별)
+              <LayoutList className="h-3.5 w-3.5" /> 실별 주간표
             </button>
           </div>
 
@@ -297,7 +345,7 @@ export function RoomWeeklyView({
                 key={val}
                 type="button"
                 onClick={() => setFilter(val)}
-                className={`rounded-md px-2.5 py-1 transition ${
+                className={`rounded-md px-2 py-0.5 transition ${
                   filter === val ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -305,6 +353,16 @@ export function RoomWeeklyView({
               </button>
             ))}
           </div>
+
+          {mode === 'master' ? (
+            <span className="hidden text-[10px] font-medium text-slate-500 xl:inline">
+              과1·2 과학실 · 체1·2 체육관 · 풋1·2 풋살장 · 2·4다 다목적실 · 파코 파워코트 · 교실∞
+            </span>
+          ) : (
+            <span className="hidden text-[10px] font-medium text-slate-500 xl:inline">
+              카드를 다른 실·요일·시간대로 드래그해 이동 가능
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -319,42 +377,36 @@ export function RoomWeeklyView({
                 onLoad2026Data();
               }
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-500 hover:bg-slate-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500 hover:bg-slate-50"
           >
-            <RotateCcw className="h-3.5 w-3.5" /> 올해(2026) 자료 반영
+            <RotateCcw className="h-3 w-3" /> 2026 자료 반영
           </button>
           <button
             type="button"
             onClick={onAutoAssign}
-            className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-teal-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-teal-700"
           >
-            <Sparkles className="h-3.5 w-3.5" /> 미배정 전체 자동배정
+            <Sparkles className="h-3 w-3" /> 미배정 자동배정
           </button>
         </div>
       </div>
 
-      <p className="px-1 text-[11px] text-slate-500">
-        {mode === 'master'
-          ? '각 행은 실제 시간대 기준이며, 점심시간과 4교시는 오전(11:20~12:10)과 오후(12:10~13:00) 두 블럭으로 분리되어 있습니다.'
-          : '특별실별·교실별 일주일 시간표입니다. 각 행은 실제 시간대 기준이며 카드를 다른 실·요일·시간대로 드래그해 이동할 수 있습니다.'}
-      </p>
-
-      {/* Mode A: Master Weekly Grid (Real-Time Blocks) */}
+      {/* Mode A: Master Weekly Grid (Compact 2-column room pairs per real-time block) */}
       {mode === 'master' ? (
-        <div className="overflow-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
-          <table className="w-full min-w-[1080px] table-fixed border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-700">
-                <th className="w-[144px] border-r border-slate-200 px-1.5 py-2 text-center align-middle">
-                  <div className="text-[11px] font-extrabold text-slate-800">학년군별 시정표</div>
-                  <div className="text-[9px] font-semibold text-slate-400">교시수 · 점심</div>
+        <div className="overflow-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+          <table className="w-full min-w-[1040px] table-fixed border-collapse">
+            <thead className="sticky top-0 z-10">
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold text-slate-700">
+                <th className="w-[102px] border-r border-slate-200 px-1 py-1 text-center align-middle">
+                  <div className="text-[10px] font-extrabold leading-tight text-slate-800">학년군 시정표</div>
+                  <div className="text-[8.5px] font-semibold leading-tight text-slate-400">교시 · 점심</div>
                 </th>
-                <th className="w-[92px] border-r border-slate-200 bg-white px-1 py-2 text-center align-middle">
-                  <div className="text-[11px] font-extrabold text-slate-800">실제 시간</div>
-                  <div className="text-[9px] font-semibold text-slate-400">시작~종료</div>
+                <th className="w-[78px] border-r border-slate-200 bg-white px-1 py-1 text-center align-middle">
+                  <div className="text-[10px] font-extrabold leading-tight text-slate-800">실제 시간</div>
+                  <div className="text-[8.5px] font-semibold leading-tight text-slate-400">시작~종료</div>
                 </th>
                 {DAYS.map((d) => (
-                  <th key={d} className="border-r border-slate-200 py-2 text-center last:border-r-0">
+                  <th key={d} className="border-r border-slate-200 py-1 text-center last:border-r-0">
                     {d}요일
                   </th>
                 ))}
@@ -382,11 +434,11 @@ export function RoomWeeklyView({
                   >
                     {/* Col 1: Vertically stacked grade-group periods / explicit lunch */}
                     <td
-                      className={`border-r border-slate-200 px-1.5 py-1.5 align-middle ${
+                      className={`border-r border-slate-200 px-1 py-1 align-middle ${
                         isLunchSplit ? 'bg-amber-50/40' : 'bg-slate-50/40'
                       }`}
                     >
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col gap-[2px]">
                         {RULER_GROUPS.map((g) => {
                           const sched = state.schedules[g.grade];
                           const isLunch = block.lunchGrades.includes(g.grade);
@@ -396,7 +448,7 @@ export function RoomWeeklyView({
                             return (
                               <div
                                 key={g.label}
-                                className="flex h-[24px] items-center justify-between rounded border border-dashed border-amber-400 bg-amber-100/90 px-1.5 text-[10px] leading-none text-amber-900"
+                                className="flex h-[18px] items-center justify-between rounded border border-dashed border-amber-400 bg-amber-100/90 px-1 text-[9.5px] leading-none text-amber-900"
                                 title={`${g.label} 점심시간 (${sched.lunch.start}~${sched.lunch.end})`}
                               >
                                 <span className="font-bold">{g.label}</span>
@@ -409,10 +461,10 @@ export function RoomWeeklyView({
                             return (
                               <div
                                 key={g.label}
-                                className="flex h-[24px] items-center justify-between rounded border border-dashed border-slate-200 bg-slate-100/70 px-1.5 text-[10px] text-slate-400"
+                                className="flex h-[18px] items-center justify-between rounded border border-dashed border-slate-200 bg-slate-100/70 px-1 text-[9px] text-slate-400"
                               >
                                 <span className="font-bold">{g.label}</span>
-                                <span className="text-[9px] font-semibold">미운영</span>
+                                <span className="text-[8.5px] font-semibold">-</span>
                               </div>
                             );
                           }
@@ -420,7 +472,7 @@ export function RoomWeeklyView({
                           return (
                             <div
                               key={g.label}
-                              className={`flex h-[24px] items-center justify-between rounded border px-1.5 text-[10px] leading-none ${g.cellClass}`}
+                              className={`flex h-[18px] items-center justify-between rounded border px-1 text-[9.5px] leading-none ${g.cellClass}`}
                               title={`${g.label} ${block.period}교시 (${pt.start}~${pt.end})`}
                             >
                               <span className="font-bold">{g.label}</span>
@@ -432,18 +484,18 @@ export function RoomWeeklyView({
                     </td>
 
                     {/* Col 2: Actual clock times aligned 1:1 with stacked grade rows */}
-                    <td className="border-r border-slate-200 bg-white px-1.5 py-1.5 text-center align-middle">
+                    <td className="border-r border-slate-200 bg-white px-1 py-1 text-center align-middle">
                       {isUnifiedAll ? (
                         <div className="flex flex-col items-center justify-center leading-tight">
-                          <span className="font-mono text-xs font-extrabold text-slate-900">
+                          <span className="font-mono text-[11px] font-extrabold text-slate-900">
                             {block.rangeLabel.split('~')[0]}
                           </span>
-                          <span className="font-mono text-[10px] font-semibold text-slate-500">
+                          <span className="font-mono text-[9.5px] font-semibold text-slate-500">
                             ~{block.rangeLabel.split('~')[1]}
                           </span>
                         </div>
                       ) : (
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-[2px]">
                           {RULER_GROUPS.map((g) => {
                             const sched = state.schedules[g.grade];
                             const isLunch = block.lunchGrades.includes(g.grade);
@@ -453,7 +505,7 @@ export function RoomWeeklyView({
                               return (
                                 <div
                                   key={g.label}
-                                  className="flex h-[24px] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 px-1 font-mono text-[9.5px] font-extrabold leading-none text-amber-800"
+                                  className="flex h-[18px] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 px-0.5 font-mono text-[8.5px] font-extrabold leading-none tracking-tight text-amber-800"
                                   title={`${g.label} 점심시간`}
                                 >
                                   {sched.lunch.start}~{sched.lunch.end}
@@ -465,7 +517,7 @@ export function RoomWeeklyView({
                               return (
                                 <div
                                   key={g.label}
-                                  className="flex h-[24px] items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50 font-mono text-[10px] text-slate-300"
+                                  className="flex h-[18px] items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50 font-mono text-[9px] text-slate-300"
                                 >
                                   -
                                 </div>
@@ -475,7 +527,7 @@ export function RoomWeeklyView({
                             return (
                               <div
                                 key={g.label}
-                                className="flex h-[24px] items-center justify-center rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[9.5px] font-extrabold leading-none text-slate-800"
+                                className="flex h-[18px] items-center justify-center rounded border border-slate-200 bg-slate-50 px-0.5 font-mono text-[8.5px] font-extrabold leading-none tracking-tight text-slate-800"
                                 title={`${g.label} ${block.period}교시 실제 시간`}
                               >
                                 {pt.start}~{pt.end}
@@ -487,7 +539,7 @@ export function RoomWeeklyView({
                     </td>
 
                     {DAYS.map((d) => {
-                      const occupiedRooms = visibleRooms.filter(
+                      const occupiedRooms = orderedMasterRooms.filter(
                         (r) => (lessonsByRoomDayBlock.get(`${r.id}:${d}:${block.id}`)?.length ?? 0) > 0,
                       ).length;
                       const unassigned = unassignedByDayBlock.get(`${d}:${block.id}`) ?? [];
@@ -502,30 +554,32 @@ export function RoomWeeklyView({
                       return (
                         <td
                           key={d}
-                          className={`border-r border-slate-200 p-1.5 align-top last:border-r-0 ${
+                          className={`border-r border-slate-200 p-[3px] align-top last:border-r-0 ${
                             dragBlocked ? 'bg-amber-50/50 opacity-70' : ''
                           }`}
                         >
                           {/* Cell header */}
-                          <div className="mb-1 flex items-center justify-between gap-1">
-                            <span className="font-mono text-[10px] font-bold text-slate-500">
-                              {occupiedRooms}/{visibleRooms.length}실
+                          <div className="mb-[2px] flex items-center justify-between gap-1 px-0.5 leading-none">
+                            <span className="font-mono text-[9px] font-bold text-slate-500">
+                              {occupiedRooms}/{orderedMasterRooms.length}실
                             </span>
                             <button
                               type="button"
                               onClick={() => setBatchSlot({ day: d, block })}
-                              className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 transition hover:border-teal-400 hover:bg-teal-50 hover:text-teal-800"
+                              className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-slate-50 px-1 py-[1px] text-[9px] font-bold leading-none text-slate-700 transition hover:border-teal-400 hover:bg-teal-50 hover:text-teal-800"
+                              title="이 시간대 실 전체 일괄 배정"
                             >
-                              <Plus className="h-2.5 w-2.5" /> 실 전체 배정
+                              <Plus className="h-2 w-2" /> 일괄
                             </button>
                           </div>
 
-                          {/* Room rows inside cell */}
-                          <div className="space-y-1">
-                            {visibleRooms.map((room) => {
+                          {/* 2-column paired rooms + 교실∞ (5 compact rows) */}
+                          <div className="grid grid-cols-2 gap-[2px]">
+                            {orderedMasterRooms.map((room) => {
                               const cellKey = `${room.id}:${d}:${block.id}`;
                               const lessons = lessonsByRoomDayBlock.get(cellKey) ?? [];
                               const isOver = dragOverCell === `m:${cellKey}`;
+                              const code = getCompactRoomCode(room);
 
                               return (
                                 <div
@@ -541,26 +595,30 @@ export function RoomWeeklyView({
                                     e.preventDefault();
                                     handleDropToRoomBlock(room.id, d, block);
                                   }}
-                                  className={`flex items-start gap-1 rounded-md border px-1 py-0.5 transition ${
+                                  className={`flex min-h-[18px] min-w-0 items-center gap-0.5 rounded border px-1 py-[1px] transition ${
                                     isOver
                                       ? dragBlocked
                                         ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
                                         : 'border-teal-500 bg-teal-50 ring-1 ring-teal-400'
                                       : lessons.length === 0
-                                        ? 'border-dashed border-slate-200 bg-slate-50/40'
-                                        : 'border-slate-200/80 bg-white'
+                                        ? 'border-dashed border-slate-200 bg-slate-50/50'
+                                        : 'border-slate-200/90 bg-white'
                                   }`}
+                                  title={room.name}
                                 >
                                   <span
-                                    className="mt-1 h-2 w-2 shrink-0 rounded-full"
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full"
                                     style={{ backgroundColor: room.color }}
                                     title={room.name}
                                   />
-                                  <span className="w-[46px] shrink-0 truncate pt-0.5 text-[9.5px] font-bold text-slate-600">
-                                    {room.shortName}
+                                  <span
+                                    className="w-[20px] shrink-0 text-[9px] font-bold leading-none text-slate-600"
+                                    title={room.name}
+                                  >
+                                    {code}
                                   </span>
 
-                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="min-w-0 flex-1 space-y-[1px]">
                                     {lessons.length === 0 ? (
                                       <button
                                         type="button"
@@ -573,9 +631,10 @@ export function RoomWeeklyView({
                                             block,
                                           )
                                         }
-                                        className="block w-full rounded px-1 py-0.5 text-left text-[9.5px] text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
+                                        className="block w-full rounded px-0.5 text-left text-[9px] leading-[14px] text-slate-300 transition hover:bg-slate-200/70 hover:text-slate-700"
+                                        title={`${room.name} ${d} ${block.rangeLabel} 배정`}
                                       >
-                                        빈 실 +
+                                        +
                                       </button>
                                     ) : (
                                       lessons.map((l) => {
@@ -584,9 +643,6 @@ export function RoomWeeklyView({
                                         const lc = conflictMap.get(l.id) ?? [];
                                         const hasErr = lc.some((c) => c.severity === 'error');
                                         const hasWarn = !hasErr && lc.some((c) => c.severity === 'warning');
-                                        const showTime =
-                                          lessons.length > 1 ||
-                                          isOffsetGradePeriod(l.grade, l.period, state.schedules);
                                         return (
                                           <button
                                             key={l.id}
@@ -598,7 +654,8 @@ export function RoomWeeklyView({
                                               setDragOverCell(null);
                                             }}
                                             onClick={() => onEditLesson(l)}
-                                            className={`flex w-full items-center justify-between gap-1 rounded px-1 py-0.5 text-left text-[10px] leading-tight transition hover:opacity-90 ${
+                                            title={`${room.name} · ${l.classLabel} ${t?.name ?? ''} (${iv.startStr}~${iv.endStr})`}
+                                            className={`flex w-full items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 ${
                                               hasErr
                                                 ? 'bg-rose-100 font-bold text-rose-900 ring-1 ring-rose-400'
                                                 : hasWarn
@@ -610,18 +667,14 @@ export function RoomWeeklyView({
                                           >
                                             <span className="truncate font-extrabold">
                                               {l.classLabel}
-                                              <span className="ml-1 font-normal opacity-80">
+                                              <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
                                                 {t?.name}
                                               </span>
                                             </span>
                                             {hasErr ? (
-                                              <XCircle className="h-3 w-3 shrink-0 text-rose-600" />
+                                              <XCircle className="h-2.5 w-2.5 shrink-0 text-rose-600" />
                                             ) : hasWarn ? (
-                                              <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" />
-                                            ) : showTime ? (
-                                              <span className="shrink-0 font-mono text-[8.5px] font-semibold opacity-70">
-                                                {iv.startStr}
-                                              </span>
+                                              <AlertTriangle className="h-2.5 w-2.5 shrink-0 text-amber-600" />
                                             ) : null}
                                           </button>
                                         );
@@ -631,98 +684,102 @@ export function RoomWeeklyView({
                                 </div>
                               );
                             })}
-                          </div>
 
-                          {/* Classroom (general) row — ALWAYS shown, unlimited teachers */}
-                          <div
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              setDragOverCell(`m:classroom:${d}:${block.id}`);
-                            }}
-                            onDragLeave={() =>
-                              setDragOverCell((cur) => (cur === `m:classroom:${d}:${block.id}` ? null : cur))
-                            }
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              handleDropToRoomBlock('classroom', d, block);
-                            }}
-                            className={`mt-1 flex items-start gap-1 rounded-md border px-1 py-0.5 transition ${
-                              dragOverCell === `m:classroom:${d}:${block.id}`
-                                ? dragBlocked
-                                  ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
-                                  : 'border-slate-500 bg-slate-200/80 ring-1 ring-slate-400'
-                                : classroomLessons.length === 0
-                                  ? 'border-dashed border-slate-200 bg-slate-50/40'
-                                  : 'border-slate-300/80 bg-slate-100/70'
-                            }`}
-                          >
-                            <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-slate-400" title="교실(상한 없음)" />
-                            <span
-                              className="w-[46px] shrink-0 truncate pt-0.5 text-[9.5px] font-bold text-slate-600"
+                            {/* Classroom (general) cell paired right beside 파워코트 — unlimited teachers */}
+                            <div
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setDragOverCell(`m:classroom:${d}:${block.id}`);
+                              }}
+                              onDragLeave={() =>
+                                setDragOverCell((cur) => (cur === `m:classroom:${d}:${block.id}` ? null : cur))
+                              }
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                handleDropToRoomBlock('classroom', d, block);
+                              }}
+                              className={`flex min-h-[18px] min-w-0 items-start gap-0.5 rounded border px-1 py-[1px] transition ${
+                                dragOverCell === `m:classroom:${d}:${block.id}`
+                                  ? dragBlocked
+                                    ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
+                                    : 'border-slate-500 bg-slate-200/80 ring-1 ring-slate-400'
+                                  : classroomLessons.length === 0
+                                    ? 'border-dashed border-slate-200 bg-slate-50/50'
+                                    : 'border-slate-300/90 bg-slate-100/80'
+                              }`}
                               title="각 반 교실 (배치 선생님 상한 없음)"
                             >
-                              교실∞
-                            </span>
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              {classroomLessons.map((l) => {
-                                const t = teacherMap.get(l.teacherId);
-                                const iv = getLessonInterval(l, state.schedules);
-                                return (
-                                  <button
-                                    key={l.id}
-                                    type="button"
-                                    draggable
-                                    onDragStart={() => setDragLesson(l)}
-                                    onDragEnd={() => {
-                                      setDragLesson(null);
-                                      setDragOverCell(null);
-                                    }}
-                                    onClick={() => onEditLesson(l)}
-                                    className="flex w-full items-center justify-between gap-1 rounded bg-white px-1 py-0.5 text-left text-[10px] leading-tight text-slate-800 hover:bg-slate-50"
-                                  >
-                                    <span className="truncate font-extrabold">
-                                      {l.classLabel}
-                                      <span className="ml-1 font-normal opacity-75">{t?.name}</span>
-                                    </span>
-                                    <span className="shrink-0 font-mono text-[8.5px] opacity-60">
-                                      {iv.startStr}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onAddAtRoomPeriod(
-                                    d,
-                                    block.period,
-                                    'classroom',
-                                    pickDefaultGrade(block),
-                                    block,
-                                  )
-                                }
-                                className="block w-full rounded px-1 py-0.5 text-left text-[9px] text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
-                                title="교실(각 반 수업) 추가 — 선생님 수 상한 없음"
+                              <span
+                                className="mt-[4px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400"
+                                title="교실(상한 없음)"
+                              />
+                              <span
+                                className="w-[20px] shrink-0 pt-[2px] text-[9px] font-bold leading-none text-slate-600"
+                                title="각 반 교실 (배치 선생님 상한 없음)"
                               >
-                                + 교실 추가
-                              </button>
+                                교실
+                              </span>
+                              <div className="min-w-0 flex-1 space-y-[1px]">
+                                {classroomLessons.map((l) => {
+                                  const t = teacherMap.get(l.teacherId);
+                                  const iv = getLessonInterval(l, state.schedules);
+                                  return (
+                                    <button
+                                      key={l.id}
+                                      type="button"
+                                      draggable
+                                      onDragStart={() => setDragLesson(l)}
+                                      onDragEnd={() => {
+                                        setDragLesson(null);
+                                        setDragOverCell(null);
+                                      }}
+                                      onClick={() => onEditLesson(l)}
+                                      title={`교실(일반) · ${l.classLabel} ${t?.name ?? ''} (${iv.startStr}~${iv.endStr})`}
+                                      className="flex w-full items-center justify-between gap-0.5 rounded bg-white px-1 py-0 text-left text-[9.5px] leading-[14px] text-slate-800 hover:bg-slate-50"
+                                    >
+                                      <span className="truncate font-extrabold">
+                                        {l.classLabel}
+                                        <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
+                                          {t?.name}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onAddAtRoomPeriod(
+                                      d,
+                                      block.period,
+                                      'classroom',
+                                      pickDefaultGrade(block),
+                                      block,
+                                    )
+                                  }
+                                  className="block w-full rounded px-0.5 text-left text-[9px] leading-[13px] text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                                  title="교실(각 반 수업) 추가 — 선생님 수 상한 없음"
+                                >
+                                  {classroomLessons.length === 0 ? '+ ∞' : '+'}
+                                </button>
+                              </div>
                             </div>
                           </div>
 
                           {/* Unassigned section */}
                           {filteredUnassigned.length > 0 && (
-                            <div className="mt-1 rounded-md border border-dashed border-amber-400 bg-amber-50/80 p-1">
+                            <div className="mt-1 rounded border border-dashed border-amber-400 bg-amber-50/80 p-1">
                               <div className="mb-0.5 flex items-center justify-between gap-1">
-                                <span className="text-[9.5px] font-extrabold text-amber-900">
+                                <span className="text-[9px] font-extrabold text-amber-900">
                                   미배정 {filteredUnassigned.length}건
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => handleQuickFillBlock(d, block)}
-                                  className="inline-flex items-center gap-0.5 rounded bg-amber-200/80 px-1.5 py-0.5 text-[9px] font-bold text-amber-950 hover:bg-amber-300/80"
+                                  className="inline-flex items-center gap-0.5 rounded bg-amber-200/80 px-1 py-0 text-[8.5px] font-bold text-amber-950 hover:bg-amber-300/80"
                                   title="겹치지 않는 빈 실에 자동 배정"
                                 >
-                                  <Sparkles className="h-2.5 w-2.5" /> 자동 채우기
+                                  <Sparkles className="h-2 w-2" /> 자동
                                 </button>
                               </div>
                               <div className="flex flex-col gap-0.5">
@@ -740,7 +797,7 @@ export function RoomWeeklyView({
                                         setDragOverCell(null);
                                       }}
                                       onClick={() => onEditLesson(u)}
-                                      className={`flex w-full items-center justify-between gap-1 rounded border px-1 py-0.5 text-left text-[9.5px] leading-tight transition hover:shadow-2xs ${
+                                      className={`flex w-full items-center justify-between gap-1 rounded border px-1 py-0 text-left text-[9px] leading-[14px] transition hover:shadow-2xs ${
                                         u.subject === 'science'
                                           ? 'border-teal-300 bg-white text-teal-950'
                                           : 'border-orange-300 bg-white text-orange-950'
@@ -749,11 +806,11 @@ export function RoomWeeklyView({
                                     >
                                       <span className="truncate font-extrabold">
                                         {u.classLabel}
-                                        <span className="ml-1 font-normal text-slate-500">
+                                        <span className="ml-0.5 font-normal text-slate-500">
                                           {t?.name}
                                         </span>
                                       </span>
-                                      <span className="shrink-0 font-mono text-[8.5px] text-slate-500">
+                                      <span className="shrink-0 font-mono text-[8px] text-slate-500">
                                         {iv.startStr}
                                       </span>
                                     </button>
