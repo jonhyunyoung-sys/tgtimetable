@@ -490,16 +490,18 @@ export function TimelineView({
                               }}
                               title={`${g.label} ${p}교시 (${pt.start}~${pt.end})`}
                             >
-                              <span className="text-[10.5px] font-extrabold leading-none">
+                              <span className="text-[11px] font-extrabold leading-none">
                                 {p}교시
                               </span>
-                              <span className="mt-0.5 font-mono text-[9px] font-semibold leading-none tracking-tight opacity-85">
-                                {pt.start}
-                              </span>
                               {density === 'expanded' && (
-                                <span className="mt-0.5 font-mono text-[8.5px] font-medium leading-none opacity-75">
-                                  ~{pt.end}
-                                </span>
+                                <>
+                                  <span className="mt-0.5 font-mono text-[9px] font-semibold leading-none tracking-tight opacity-85">
+                                    {pt.start}
+                                  </span>
+                                  <span className="mt-0.5 font-mono text-[8.5px] font-medium leading-none opacity-75">
+                                    ~{pt.end}
+                                  </span>
+                                </>
                               )}
                             </div>
                           );
