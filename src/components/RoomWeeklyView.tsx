@@ -12,6 +12,9 @@ import {
   Conflict,
   DAYS,
   DayOfWeek,
+  GRADES,
+  GradeNumber,
+  GradeSchedule,
   Lesson,
   PERIODS,
   PresenceState,
@@ -23,8 +26,86 @@ import {
   computePeriodAutoFill,
   getLessonInterval,
   isOffsetGradePeriod,
+  parseTimeToMinutes,
 } from '../../shared/conflicts.ts';
 import { PeriodBatchAssignModal } from './PeriodBatchAssignModal.tsx';
+
+const RULER_GROUPS: Array<{
+  label: string;
+  grade: GradeNumber;
+  headerClass: string;
+  cellClass: string;
+}> = [
+  {
+    label: '1학년',
+    grade: 1,
+    headerClass: 'bg-sky-100 text-sky-900 border-sky-300',
+    cellClass: 'bg-sky-100/90 border-sky-300 border-l-[3px] border-l-sky-500 text-sky-950',
+  },
+  {
+    label: '2학년',
+    grade: 2,
+    headerClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    cellClass: 'bg-indigo-100/90 border-indigo-300 border-l-[3px] border-l-indigo-500 text-indigo-950',
+  },
+  {
+    label: '3~4',
+    grade: 3,
+    headerClass: 'bg-teal-100 text-teal-900 border-teal-300',
+    cellClass: 'bg-teal-100/90 border-teal-300 border-l-[3px] border-l-teal-500 text-teal-950',
+  },
+  {
+    label: '5~6',
+    grade: 5,
+    headerClass: 'bg-orange-100 text-orange-900 border-orange-300',
+    cellClass: 'bg-orange-100/90 border-orange-300 border-l-[3px] border-l-orange-500 text-orange-950',
+  },
+];
+
+function formatGradeList(grades: GradeNumber[]): string {
+  if (grades.length === 0) return '';
+  if (grades.length === 1) return `${grades[0]}`;
+  const isContig = grades.every((g, i) => i === 0 || g === grades[i - 1] + 1);
+  if (isContig && grades.length >= 3) return `${grades[0]}~${grades[grades.length - 1]}`;
+  return grades.join('·');
+}
+
+interface RowTimeBand {
+  grades: GradeNumber[];
+  label: string;
+  start: string;
+  end: string;
+  startMin: number;
+}
+
+function getRowTimeBands(
+  schedules: Record<GradeNumber, GradeSchedule>,
+  period: number,
+): RowTimeBand[] {
+  const byInterval = new Map<string, RowTimeBand>();
+  for (const g of GRADES) {
+    const pt = schedules[g]?.periods[period];
+    if (!pt) continue;
+    const key = `${pt.start}-${pt.end}`;
+    const existing = byInterval.get(key);
+    if (existing) {
+      existing.grades.push(g);
+    } else {
+      byInterval.set(key, {
+        grades: [g],
+        label: '',
+        start: pt.start,
+        end: pt.end,
+        startMin: parseTimeToMinutes(pt.start),
+      });
+    }
+  }
+  const bands = Array.from(byInterval.values()).sort((a, b) => a.startMin - b.startMin);
+  for (const b of bands) {
+    b.label = formatGradeList(b.grades);
+  }
+  return bands;
+}
 
 interface RoomWeeklyViewProps {
   state: TimetableState;
@@ -249,10 +330,25 @@ export function RoomWeeklyView({
       {/* Mode A: Master Weekly Grid */}
       {mode === 'master' ? (
         <div className="overflow-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
-          <table className="w-full min-w-[960px] table-fixed border-collapse">
+          <table className="w-full min-w-[1180px] table-fixed border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-700">
-                <th className="w-14 border-r border-slate-200 py-2 text-center">교시</th>
+                <th className="w-[228px] border-r border-slate-200 px-1.5 py-1.5 text-center align-middle">
+                  <div className="mb-1 text-[10px] font-bold tracking-tight text-slate-500">
+                    학년군별 시정표
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-extrabold">
+                    {RULER_GROUPS.map((g) => (
+                      <div key={g.label} className={`rounded border px-0.5 py-0.5 ${g.headerClass}`}>
+                        {g.label}
+                      </div>
+                    ))}
+                  </div>
+                </th>
+                <th className="w-[90px] border-r border-slate-200 bg-white px-1 py-2 text-center align-middle">
+                  <div className="text-[11px] font-extrabold text-slate-800">실제 시간</div>
+                  <div className="text-[9px] font-semibold text-slate-400">시작~종료</div>
+                </th>
                 {DAYS.map((d) => (
                   <th key={d} className="border-r border-slate-200 py-2 text-center last:border-r-0">
                     {d}요일
@@ -261,14 +357,85 @@ export function RoomWeeklyView({
               </tr>
             </thead>
             <tbody>
-              {PERIODS.map((p) => (
+              {PERIODS.map((p) => {
+                const bands = getRowTimeBands(state.schedules, p);
+                const isUnified = bands.length === 1;
+
+                return (
                 <tr key={p} className="border-b border-slate-200 last:border-b-0">
-                  <td className="border-r border-slate-200 bg-slate-50/70 text-center align-middle">
-                    <div className="text-sm font-extrabold text-slate-800">{p}</div>
-                    <div className="text-[10px] font-semibold text-slate-400">교시</div>
-                    {p === 4 && (
-                      <div className="mt-0.5 rounded bg-indigo-50 px-1 py-0.5 text-[9px] font-bold text-indigo-700">
-                        시차
+                  {/* Col 1: Per-grade-group bell schedule strip */}
+                  <td className="border-r border-slate-200 bg-slate-50/40 px-1.5 py-1.5 align-middle">
+                    <div className="grid grid-cols-4 gap-1 text-center">
+                      {RULER_GROUPS.map((g) => {
+                        const sched = state.schedules[g.grade];
+                        const pt = sched?.periods[p];
+                        const lunchBefore = p === (sched?.lunchAfterPeriod ?? 0) + 1;
+                        const lunchAfter = p === (sched?.lunchAfterPeriod ?? 0);
+
+                        if (!pt) {
+                          return (
+                            <div
+                              key={g.label}
+                              className="flex min-h-[42px] items-center justify-center rounded border border-dashed border-slate-200 bg-slate-100/60 text-[10px] font-semibold text-slate-400"
+                            >
+                              -
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div key={g.label} className="flex flex-col gap-0.5">
+                            {lunchBefore && p === 4 && (
+                              <div className="rounded border border-dashed border-amber-400 bg-amber-100/90 px-0.5 py-0.5 text-[8px] font-extrabold leading-tight text-amber-900">
+                                점심 {sched.lunch.start}
+                              </div>
+                            )}
+                            <div
+                              className={`flex flex-col items-center justify-center rounded border px-0.5 py-1 leading-tight ${g.cellClass}`}
+                              title={`${g.label} ${p}교시 (${pt.start}~${pt.end})`}
+                            >
+                              <span className="font-mono text-[9.5px] font-extrabold">{pt.start}</span>
+                              <span className="font-mono text-[8.5px] opacity-75">~{pt.end}</span>
+                            </div>
+                            {lunchAfter && p === 4 && (
+                              <div className="rounded border border-dashed border-amber-400 bg-amber-100/90 px-0.5 py-0.5 text-[8px] font-extrabold leading-tight text-amber-900">
+                                점심 {sched.lunch.start}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </td>
+
+                  {/* Col 2: Actual clock times between bell schedule and placement grid */}
+                  <td className="border-r border-slate-200 bg-white px-1 py-1.5 text-center align-middle">
+                    {bands.length === 0 ? (
+                      <span className="text-[10px] text-slate-400">-</span>
+                    ) : isUnified ? (
+                      <div className="flex flex-col items-center justify-center leading-tight">
+                        <span className="font-mono text-xs font-extrabold text-slate-900">
+                          {bands[0].start}
+                        </span>
+                        <span className="font-mono text-[10px] font-semibold text-slate-500">
+                          ~{bands[0].end}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-0.5 text-left">
+                        {bands.map((b) => (
+                          <div
+                            key={`${b.start}-${b.end}`}
+                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 leading-tight"
+                          >
+                            <div className="text-[8.5px] font-extrabold text-indigo-700">
+                              {b.label}학년
+                            </div>
+                            <div className="font-mono text-[8.5px] font-bold text-slate-800">
+                              {b.start}~{b.end}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </td>
@@ -501,7 +668,8 @@ export function RoomWeeklyView({
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -543,7 +711,7 @@ export function RoomWeeklyView({
                   <table className="w-full table-fixed border-collapse text-center">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
-                        <th className="w-10 border-r border-slate-200 py-1.5">교시</th>
+                        <th className="w-[78px] border-r border-slate-200 py-1.5">실제 시간</th>
                         {DAYS.map((d) => (
                           <th key={d} className="border-r border-slate-200 py-1.5 last:border-r-0">
                             {d}
@@ -552,10 +720,30 @@ export function RoomWeeklyView({
                       </tr>
                     </thead>
                     <tbody>
-                      {PERIODS.map((p) => (
+                      {PERIODS.map((p) => {
+                        const bands = getRowTimeBands(state.schedules, p);
+                        return (
                         <tr key={p} className="border-b border-slate-100 last:border-b-0">
-                          <td className="border-r border-slate-200 bg-slate-50/70 font-mono text-xs font-bold text-slate-500">
-                            {p}
+                          <td className="border-r border-slate-200 bg-slate-50/70 px-1 py-1 text-center align-middle">
+                            {bands.length === 1 ? (
+                              <div className="leading-tight">
+                                <div className="font-mono text-[10px] font-extrabold text-slate-800">
+                                  {bands[0].start}
+                                </div>
+                                <div className="font-mono text-[9px] text-slate-500">
+                                  ~{bands[0].end}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col gap-0.5 font-mono text-[8.5px] leading-tight text-slate-700">
+                                {bands.map((b) => (
+                                  <div key={`${b.start}-${b.end}`} className="truncate">
+                                    <span className="font-sans font-bold text-indigo-700">{b.label}</span>{' '}
+                                    <span className="font-bold">{b.start}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </td>
                           {DAYS.map((d) => {
                             const key = `${room.id}:${d}:${p}`;
@@ -670,7 +858,8 @@ export function RoomWeeklyView({
                             );
                           })}
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

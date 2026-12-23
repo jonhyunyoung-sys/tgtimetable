@@ -27,7 +27,7 @@ interface CollabSidebarProps {
   onAddMemo: (tag: MemoTag, text: string) => void;
   onToggleMemo: (memoId: string) => void;
   onDeleteMemo: (memoId: string) => void;
-  onCloseMobile?: () => void;
+  onClose?: () => void;
 }
 
 const TAGS: MemoTag[] = ['전체', '과학실', '체육관', '시정표'];
@@ -49,7 +49,7 @@ export function CollabSidebar({
   onAddMemo,
   onToggleMemo,
   onDeleteMemo,
-  onCloseMobile,
+  onClose,
 }: CollabSidebarProps) {
   const [tab, setTab] = useState<'conflicts' | 'history' | 'memos'>('conflicts');
   const [memoText, setMemoText] = useState('');
@@ -68,7 +68,7 @@ export function CollabSidebar({
   };
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-white lg:w-[330px] lg:shrink-0">
+    <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-white">
       {/* Header tabs */}
       <div className="flex items-center justify-between border-b border-slate-200 px-2 py-2">
         <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
@@ -118,12 +118,13 @@ export function CollabSidebar({
           </button>
         </div>
 
-        {onCloseMobile && (
+        {onClose && (
           <button
             type="button"
-            onClick={onCloseMobile}
-            className="ml-1 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:hidden"
+            onClick={onClose}
+            className="ml-1 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="패널 닫기"
+            title="닫기"
           >
             <X className="h-4 w-4" />
           </button>

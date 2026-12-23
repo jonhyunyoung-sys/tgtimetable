@@ -333,15 +333,11 @@ export function TimelineView({
         <div className="min-w-[980px]">
           {/* Sticky Header Row */}
           <div className="sticky top-0 z-20 flex border-b border-slate-200 bg-slate-50/95 backdrop-blur-xs">
-            {/* Bell ruler header: 2 zones (48px clock + 224px 4 grades = 272px) */}
-            <div className="flex w-[272px] shrink-0 border-r border-slate-200">
-              <div className="flex w-[48px] shrink-0 flex-col items-center justify-center border-r border-slate-200 bg-white px-1 py-1.5 text-[10px] font-extrabold text-slate-600">
-                <span>시각</span>
-                <span className="font-mono text-[9px] font-semibold text-slate-400">({selectedDay})</span>
-              </div>
+            {/* Bell ruler header: 2 zones (224px 4 grades left + 52px actual clock axis between ruler & rooms = 276px) */}
+            <div className="flex w-[276px] shrink-0 border-r border-slate-200">
               <div className="flex flex-1 flex-col justify-center px-1.5 py-1.5">
                 <div className="mb-1 text-[10px] font-bold tracking-tight text-slate-500">
-                  학년별 시정표 (클릭·호버 기준선)
+                  학년군별 시정표 (클릭·호버 기준선)
                 </div>
                 <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-extrabold">
                   {RULER_GROUPS.map((g) => (
@@ -353,6 +349,10 @@ export function TimelineView({
                     </div>
                   ))}
                 </div>
+              </div>
+              <div className="flex w-[52px] shrink-0 flex-col items-center justify-center border-l border-slate-200 bg-white px-1 py-1.5 text-[10px] font-extrabold text-slate-700">
+                <span>실제</span>
+                <span>시간</span>
               </div>
             </div>
 
@@ -401,44 +401,21 @@ export function TimelineView({
             {/* Cross-timeline horizontal hover guide */}
             {hoveredBand && (
               <div
-                className="pointer-events-none absolute left-[48px] right-0 z-[15] border-y border-indigo-400/60 bg-indigo-500/[0.07]"
+                className="pointer-events-none absolute left-0 right-0 z-[15] border-y border-indigo-400/60 bg-indigo-500/[0.07]"
                 style={{
                   top: (hoveredBand.startMin - START_MIN) * pxPerMin,
                   height: Math.max(12, (hoveredBand.endMin - hoveredBand.startMin) * pxPerMin),
                 }}
               >
-                <span className="sticky left-[278px] float-right mr-1 mt-0.5 rounded bg-indigo-600/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white shadow-2xs">
+                <span className="sticky left-[282px] float-right mr-1 mt-0.5 rounded bg-indigo-600/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white shadow-2xs">
                   {hoveredBand.label}
                 </span>
               </div>
             )}
 
-            {/* Left Bell-Schedule Ruler (Zone A + Zone B) */}
-            <div className="relative flex w-[272px] shrink-0 border-r border-slate-200">
-              {/* Zone A: Dedicated Clock Axis (48px) */}
-              <div className="relative w-[48px] shrink-0 border-r border-slate-200 bg-white">
-                {timeTicks.map(({ min, isHour }) => (
-                  <div
-                    key={min}
-                    className={`pointer-events-none absolute left-0 right-0 flex justify-end pr-1.5 ${
-                      isHour ? 'border-t border-slate-300' : 'border-t border-slate-100'
-                    }`}
-                    style={{ top: (min - START_MIN) * pxPerMin }}
-                  >
-                    <span
-                      className={`-mt-2 bg-white px-0.5 font-mono leading-none ${
-                        isHour
-                          ? 'text-[11px] font-bold text-slate-700'
-                          : 'text-[9.5px] font-medium text-slate-400'
-                      }`}
-                    >
-                      {formatMinutes(min)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Zone B: 4 Grade Timing Columns (224px) */}
+            {/* Left Bell-Schedule Ruler (Grade groups LEFT + Actual Clock Axis BETWEEN ruler and room columns) */}
+            <div className="relative flex w-[276px] shrink-0 border-r border-slate-200">
+              {/* Zone A: 4 Grade Timing Columns (224px) */}
               <div className="relative flex-1 bg-slate-50/50">
                 {/* Horizontal guide lines */}
                 {timeTicks.map(({ min, isHour }) => (
@@ -531,6 +508,29 @@ export function TimelineView({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Zone B: Dedicated Actual Clock Axis (52px) between bell schedule & room grid */}
+              <div className="relative w-[52px] shrink-0 border-l border-slate-200 bg-white">
+                {timeTicks.map(({ min, isHour }) => (
+                  <div
+                    key={min}
+                    className={`pointer-events-none absolute left-0 right-0 flex justify-center ${
+                      isHour ? 'border-t border-slate-300' : 'border-t border-slate-100'
+                    }`}
+                    style={{ top: (min - START_MIN) * pxPerMin }}
+                  >
+                    <span
+                      className={`-mt-2 bg-white px-0.5 font-mono leading-none ${
+                        isHour
+                          ? 'text-[11px] font-bold text-slate-800'
+                          : 'text-[9.5px] font-medium text-slate-400'
+                      }`}
+                    >
+                      {formatMinutes(min)}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
 

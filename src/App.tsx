@@ -6,8 +6,7 @@ import {
   GraduationCap,
   LayoutGrid,
   Loader2,
-  PanelRightClose,
-  PanelRightOpen,
+  Menu,
   Settings,
   Table2,
   Users,
@@ -61,7 +60,7 @@ export function App() {
   const [showIdentityModal, setShowIdentityModal] = useState<boolean>(() => !loadSavedUser());
   const [tab, setTab] = useState<ActiveTab>('rooms');
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('화');
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [editorDraft, setEditorDraft] = useState<LessonEditorDraft | null>(null);
   const [showClassCountModal, setShowClassCountModal] = useState<boolean>(false);
 
@@ -76,6 +75,7 @@ export function App() {
   const conflicts = useMemo(() => (state ? detectConflicts(state) : []), [state]);
   const errorCount = conflicts.filter((c) => c.severity === 'error').length;
   const warnCount = conflicts.filter((c) => c.severity === 'warning').length;
+  const unresolvedMemoCount = state ? state.memos.filter((m) => !m.resolved).length : 0;
 
   // Deduplicate active collaborators (show self + connected peers)
   const uniquePresences = useMemo(() => {
@@ -318,19 +318,6 @@ export function App() {
               />
               <span className="max-w-[80px] truncate">{user?.name ?? '역할 선택'}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setSidebarOpen((v) => !v)}
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-              title={sidebarOpen ? '협업 패널 접기' : '협업 패널 열기'}
-            >
-              {sidebarOpen ? (
-                <PanelRightClose className="h-4 w-4" />
-              ) : (
-                <PanelRightOpen className="h-4 w-4" />
-              )}
-            </button>
           </div>
         </header>
 
@@ -449,25 +436,62 @@ export function App() {
           </main>
 
           {sidebarOpen && (
-            <div className="fixed inset-y-0 right-0 z-40 w-[330px] max-w-[92vw] shadow-2xl lg:static lg:z-auto lg:shadow-none">
-              <CollabSidebar
-                conflicts={conflicts}
-                history={collab.history}
-                memos={state.memos}
-                onJumpToConflict={handleJumpToConflict}
-                onUndo={collab.undo}
-                onAddMemo={handleAddMemo}
-                onToggleMemo={(memoId) =>
-                  collab.dispatch({ type: 'TOGGLE_MEMO_RESOLVED', memoId }, '메모 상태 변경')
-                }
-                onDeleteMemo={(memoId) =>
-                  collab.dispatch({ type: 'DELETE_MEMO', memoId }, '메모 삭제')
-                }
-                onCloseMobile={() => setSidebarOpen(false)}
+            <>
+              <div
+                onClick={() => setSidebarOpen(false)}
+                className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[1px]"
+                aria-hidden="true"
               />
-            </div>
+              <div className="fixed inset-y-0 right-0 z-50 w-[360px] max-w-[94vw] shadow-2xl">
+                <CollabSidebar
+                  conflicts={conflicts}
+                  history={collab.history}
+                  memos={state.memos}
+                  onJumpToConflict={(c) => {
+                    handleJumpToConflict(c);
+                    setSidebarOpen(false);
+                  }}
+                  onUndo={collab.undo}
+                  onAddMemo={handleAddMemo}
+                  onToggleMemo={(memoId) =>
+                    collab.dispatch({ type: 'TOGGLE_MEMO_RESOLVED', memoId }, '메모 상태 변경')
+                  }
+                  onDeleteMemo={(memoId) =>
+                    collab.dispatch({ type: 'DELETE_MEMO', memoId }, '메모 삭제')
+                  }
+                  onClose={() => setSidebarOpen(false)}
+                />
+              </div>
+            </>
           )}
         </div>
+
+        {/* Floating bottom-right hamburger button for 충돌/이력/메모 drawer */}
+        {!sidebarOpen && (
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="no-print fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-xl ring-1 ring-white/15 transition hover:scale-[1.03] hover:bg-slate-800 active:scale-[0.98]"
+            aria-label="충돌·이력·메모 패널 열기"
+            title="충돌 · 변경 이력 · 메모 열기"
+          >
+            <Menu className="h-4 w-4" />
+            <span>충돌·이력·메모</span>
+            {errorCount > 0 ? (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-extrabold text-white">
+                {errorCount}
+              </span>
+            ) : warnCount > 0 ? (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-extrabold text-slate-950">
+                {warnCount}
+              </span>
+            ) : unresolvedMemoCount > 0 ? (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[10px] font-extrabold text-white">
+                {unresolvedMemoCount}
+              </span>
+            ) : null}
+          </button>
+        )}
 
         {/* Realtime toast */}
         {collab.toast && (
