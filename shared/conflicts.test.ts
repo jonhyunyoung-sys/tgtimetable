@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePeriodAutoFill, detectConflicts, getLessonInterval, validatePeriodBatch } from './conflicts.ts';
+import { buildRealTimeBlocks, computePeriodAutoFill, detectConflicts, getLessonInterval, getLessonTimeBlockId, validatePeriodBatch } from './conflicts.ts';
 import {
   DEFAULT_ROOMS,
   DEFAULT_SCHEDULES,
@@ -330,5 +330,25 @@ describe('Real-clock bell schedule conflict engine', () => {
     });
     expect(after.lessons.some((l) => l.id === 'keep')).toBe(false);
     expect(detectConflicts(after).filter((c) => c.type === 'room_overflow')).toHaveLength(0);
+  });
+
+  it('buildRealTimeBlocks splits period 4 into pre-lunch (1·5·6) and post-lunch (2·3·4) chronological blocks', () => {
+    const blocks = buildRealTimeBlocks(DEFAULT_SCHEDULES);
+    expect(blocks.map((b) => b.id)).toEqual(['b1', 'b2', 'b3', 'b4-pre', 'b4-post', 'b5', 'b6']);
+
+    const pre = blocks.find((b) => b.id === 'b4-pre')!;
+    const post = blocks.find((b) => b.id === 'b4-post')!;
+    expect(pre.rangeLabel).toBe('11:20~12:10');
+    expect(pre.activeGrades).toEqual([1, 5, 6]);
+    expect(pre.lunchGrades).toEqual([2, 3, 4]);
+    expect(post.rangeLabel).toBe('12:10~13:00');
+    expect(post.activeGrades).toEqual([2, 3, 4]);
+    expect(post.lunchGrades).toEqual([1, 5, 6]);
+
+    // 오현영 5-1 4교시 (11:30~12:10) -> b4-pre, 하윤진 4-1 4교시 (12:20~13:00) -> b4-post
+    expect(getLessonTimeBlockId({ grade: 5, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-pre');
+    expect(getLessonTimeBlockId({ grade: 4, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-post');
+    expect(getLessonTimeBlockId({ grade: 1, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-pre');
+    expect(getLessonTimeBlockId({ grade: 2, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-post');
   });
 });

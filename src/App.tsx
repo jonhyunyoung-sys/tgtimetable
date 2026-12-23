@@ -352,7 +352,7 @@ export function App() {
                 presences={uniquePresences}
                 currentUserId={user?.id ?? ''}
                 onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
-                onAddAtRoomPeriod={(day, period, roomId) => {
+                onAddAtRoomPeriod={(day, period, roomId, defaultGrade) => {
                   const room = state.rooms.find((r) => r.id === roomId);
                   const subject = room?.category ?? 'science';
                   const defaultTeacher = state.teachers.find((t) => t.subject === subject);
@@ -360,6 +360,7 @@ export function App() {
                     teacherId: defaultTeacher?.id,
                     day,
                     period,
+                    grade: defaultGrade,
                     roomId,
                     defaultDoubleBlock: subject === 'science',
                   });

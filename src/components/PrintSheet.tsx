@@ -1,5 +1,5 @@
 import { DAYS, PERIODS, TimetableState } from '../../shared/types.ts';
-import { getLessonInterval } from '../../shared/conflicts.ts';
+import { buildRealTimeBlocks, getLessonInterval, getLessonTimeBlockId } from '../../shared/conflicts.ts';
 
 interface PrintSheetProps {
   state: TimetableState;
@@ -8,6 +8,7 @@ interface PrintSheetProps {
 export function PrintSheet({ state }: PrintSheetProps) {
   const roomMap = new Map(state.rooms.map((r) => [r.id, r]));
   const teacherMap = new Map(state.teachers.map((t) => [t.id, t]));
+  const timeBlocks = buildRealTimeBlocks(state.schedules);
 
   return (
     <div className="print-only hidden bg-white p-2 text-slate-900">
@@ -68,12 +69,12 @@ export function PrintSheet({ state }: PrintSheetProps) {
         ))}
       </div>
 
-      {/* Second page: Per-room weekly timetables */}
+      {/* Second page: Per-room weekly timetables (real-time blocks with lunch separated) */}
       <div className="print-page-break pt-2">
         <div className="mb-4 flex items-end justify-between border-b-2 border-slate-900 pb-2">
           <div>
             <h1 className="text-xl font-extrabold">{state.title} — 특별실별 주간 시간표</h1>
-            <p className="text-xs text-slate-600">특별실별 월~금 1~6교시 이용 현황 (출력일: {new Date().toLocaleDateString('ko-KR')})</p>
+            <p className="text-xs text-slate-600">실제 시간대 기준(점심·4교시 시차 분리) 이용 현황 (출력일: {new Date().toLocaleDateString('ko-KR')})</p>
           </div>
           <div className="text-right text-[11px] text-slate-600">
             퇴계초등학교
@@ -89,19 +90,29 @@ export function PrintSheet({ state }: PrintSheetProps) {
               <table className="w-full table-fixed border-collapse text-center text-[10px]">
                 <thead>
                   <tr className="border-b border-slate-300 bg-slate-50">
-                    <th className="w-8 border-r border-slate-300 py-0.5">교시</th>
+                    <th className="w-[62px] border-r border-slate-300 py-0.5">실제시간</th>
                     {DAYS.map((d) => (
                       <th key={d} className="border-r border-slate-300 py-0.5 last:border-r-0">{d}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {PERIODS.map((p) => (
-                    <tr key={p} className="border-b border-slate-200 last:border-b-0">
-                      <td className="border-r border-slate-300 py-1 font-bold">{p}</td>
+                  {timeBlocks.map((block) => (
+                    <tr key={block.id} className="border-b border-slate-200 last:border-b-0">
+                      <td className="border-r border-slate-300 py-0.5 leading-tight">
+                        <div className="font-mono text-[8px] font-bold">{block.rangeLabel}</div>
+                        {block.shortNote && (
+                          <div className="text-[7px] text-amber-800">{block.shortNote}</div>
+                        )}
+                      </td>
                       {DAYS.map((d) => {
                         const slotLessons = state.lessons
-                          .filter((x) => x.roomId === room.id && x.day === d && x.period === p)
+                          .filter(
+                            (x) =>
+                              x.roomId === room.id &&
+                              x.day === d &&
+                              getLessonTimeBlockId(x, state.schedules) === block.id,
+                          )
                           .sort(
                             (a, b) =>
                               getLessonInterval(a, state.schedules).startMin -
@@ -140,19 +151,29 @@ export function PrintSheet({ state }: PrintSheetProps) {
               <table className="w-full table-fixed border-collapse text-center text-[10px]">
                 <thead>
                   <tr className="border-b border-slate-300 bg-slate-50">
-                    <th className="w-8 border-r border-slate-300 py-0.5">교시</th>
+                    <th className="w-[62px] border-r border-slate-300 py-0.5">실제시간</th>
                     {DAYS.map((d) => (
                       <th key={d} className="border-r border-slate-300 py-0.5 last:border-r-0">{d}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {PERIODS.map((p) => (
-                    <tr key={p} className="border-b border-slate-200 last:border-b-0">
-                      <td className="border-r border-slate-300 py-1 font-bold">{p}</td>
+                  {timeBlocks.map((block) => (
+                    <tr key={block.id} className="border-b border-slate-200 last:border-b-0">
+                      <td className="border-r border-slate-300 py-0.5 leading-tight">
+                        <div className="font-mono text-[8px] font-bold">{block.rangeLabel}</div>
+                        {block.shortNote && (
+                          <div className="text-[7px] text-amber-800">{block.shortNote}</div>
+                        )}
+                      </td>
                       {DAYS.map((d) => {
                         const slotLessons = state.lessons
-                          .filter((x) => x.roomId === 'classroom' && x.day === d && x.period === p)
+                          .filter(
+                            (x) =>
+                              x.roomId === 'classroom' &&
+                              x.day === d &&
+                              getLessonTimeBlockId(x, state.schedules) === block.id,
+                          )
                           .sort(
                             (a, b) =>
                               getLessonInterval(a, state.schedules).startMin -

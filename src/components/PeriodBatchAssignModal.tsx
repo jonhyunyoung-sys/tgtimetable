@@ -10,22 +10,23 @@ import {
 } from 'lucide-react';
 import {
   DayOfWeek,
-  GRADES,
   GradeNumber,
   Lesson,
   SpecialRoom,
+  TimeBlock,
   TimetableState,
 } from '../../shared/types.ts';
 import {
-  computePeriodAutoFill,
+  computeBlockAutoFill,
   getLessonInterval,
+  getLessonTimeBlockId,
   validatePeriodBatch,
 } from '../../shared/conflicts.ts';
 
 interface PeriodBatchAssignModalProps {
   state: TimetableState;
   day: DayOfWeek;
-  period: number;
+  block: TimeBlock;
   onApply: (upserts: Lesson[], deleteIds: string[], summary: string) => void;
   onClose: () => void;
 }
@@ -37,25 +38,28 @@ function makeLessonId(): string {
 export function PeriodBatchAssignModal({
   state,
   day,
-  period,
+  block,
   onApply,
   onClose,
 }: PeriodBatchAssignModalProps) {
-  const initialPeriodLessons = useMemo(
-    () => state.lessons.filter((l) => l.day === day && l.period === period),
-    [state.lessons, day, period],
+  const { period } = block;
+
+  const initialBlockLessons = useMemo(
+    () =>
+      state.lessons.filter(
+        (l) => l.day === day && getLessonTimeBlockId(l, state.schedules) === block.id,
+      ),
+    [state.lessons, state.schedules, day, block.id],
   );
 
-  // Local working draft of lessons for this (day, period)
   const [draftLessons, setDraftLessons] = useState<Lesson[]>(() =>
-    initialPeriodLessons.map((l) => ({ ...l })),
+    initialBlockLessons.map((l) => ({ ...l })),
   );
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const [addingForRoomId, setAddingForRoomId] = useState<string | null>(null);
 
   const teacherMap = useMemo(() => new Map(state.teachers.map((t) => [t.id, t])), [state.teachers]);
 
-  // Compute simulated state with current draft applied so auto-fill & checks are live
   const draftState: TimetableState = useMemo(() => {
     const deleteSet = new Set(deletedIds);
     const byId = new Map<string, Lesson>();
@@ -85,8 +89,11 @@ export function PeriodBatchAssignModal({
     [draftLessons],
   );
 
+  const allowedGrades: GradeNumber[] =
+    block.activeGrades.length > 0 ? block.activeGrades : [1, 2, 3, 4, 5, 6];
+
   const handleAutoFill = () => {
-    const filled = computePeriodAutoFill(draftState, day, period);
+    const filled = computeBlockAutoFill(draftState, day, block);
     if (filled.length === 0) return;
     const byId = new Map(filled.map((l) => [l.id, l]));
     setDraftLessons((prev) => prev.map((l) => byId.get(l.id) ?? l));
@@ -102,15 +109,25 @@ export function PeriodBatchAssignModal({
 
   const handleDeleteLesson = (lessonId: string) => {
     setDraftLessons((prev) => prev.filter((l) => l.id !== lessonId));
-    if (initialPeriodLessons.some((l) => l.id === lessonId)) {
+    if (initialBlockLessons.some((l) => l.id === lessonId)) {
       setDeletedIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]));
     }
   };
 
   const handleUpdateDraft = (lessonId: string, patch: Partial<Lesson>) => {
-    setDraftLessons((prev) =>
-      prev.map((l) => (l.id === lessonId ? { ...l, ...patch } : l)),
-    );
+    setDraftLessons((prev) => prev.map((l) => (l.id === lessonId ? { ...l, ...patch } : l)));
+  };
+
+  const pickDefaultGrade = (subject: 'science' | 'pe'): GradeNumber => {
+    const preferred: GradeNumber =
+      block.slotKind === 'preLunch'
+        ? 5
+        : block.slotKind === 'postLunch'
+          ? 4
+          : subject === 'science'
+            ? 5
+            : 4;
+    return allowedGrades.includes(preferred) ? preferred : allowedGrades[0];
   };
 
   const handleAddNewLessonToRoom = (room: SpecialRoom) => {
@@ -121,18 +138,7 @@ export function PeriodBatchAssignModal({
       state.teachers[0];
     if (!freeTeacher) return;
 
-    // Pick a grade that operates this period and try not to reuse a grade already in this room (helpful for 4교시 stagger!)
-    const roomCurrent = draftLessons.filter((l) => l.roomId === room.id);
-    const usedGrades = new Set(roomCurrent.map((l) => l.grade));
-    const defaultGrade: GradeNumber =
-      (period === 4 && usedGrades.has(5)
-        ? 4
-        : period === 4 && usedGrades.has(4)
-          ? 5
-          : freeTeacher.subject === 'science'
-            ? 5
-            : 4) as GradeNumber;
-
+    const defaultGrade = pickDefaultGrade(room.category);
     const newLesson: Lesson = {
       id: makeLessonId(),
       teacherId: freeTeacher.id,
@@ -151,7 +157,7 @@ export function PeriodBatchAssignModal({
     const freeTeacher =
       state.teachers.find((t) => !occupiedTeacherIds.has(t.id)) ?? state.teachers[0];
     if (!freeTeacher) return;
-    const defaultGrade: GradeNumber = freeTeacher.subject === 'science' ? 4 : 5;
+    const defaultGrade = pickDefaultGrade(freeTeacher.subject);
     const newLesson: Lesson = {
       id: makeLessonId(),
       teacherId: freeTeacher.id,
@@ -168,13 +174,11 @@ export function PeriodBatchAssignModal({
 
   const handleSubmit = () => {
     if (errorConflicts.length > 0) return;
-    const assignedCount = draftLessons.filter(
-      (l) => l.roomId !== null && l.roomId !== 'classroom',
-    ).length;
+    const assignedCount = draftLessons.filter((l) => l.roomId !== null).length;
     onApply(
       draftLessons,
       deletedIds,
-      `${day} ${period}교시 실 전체 배정 (${assignedCount}건 반영)`,
+      `${day} ${block.rangeLabel} 실 전체 배정 (${assignedCount}건 반영)`,
     );
   };
 
@@ -185,20 +189,120 @@ export function PeriodBatchAssignModal({
     return opts;
   };
 
+  const renderLessonRow = (lesson: Lesson) => {
+    const iv = getLessonInterval(lesson, state.schedules);
+    const hasRowError = errorConflicts.some((c) => c.lessonIds.includes(lesson.id));
+    const classOpts = getClassOptions(lesson.grade);
+
+    return (
+      <div
+        key={lesson.id}
+        className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
+          hasRowError ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-slate-50/60'
+        }`}
+      >
+        <select
+          value={lesson.teacherId}
+          onChange={(e) => {
+            const t = teacherMap.get(e.target.value);
+            handleUpdateDraft(lesson.id, {
+              teacherId: e.target.value,
+              subject: t?.subject ?? lesson.subject,
+            });
+          }}
+          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+        >
+          {state.teachers.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} ({t.subject === 'science' ? '과' : '체'})
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={lesson.grade}
+          onChange={(e) => {
+            const g = Number(e.target.value) as GradeNumber;
+            handleUpdateDraft(lesson.id, {
+              grade: g,
+              classLabel: lesson.classLabel.startsWith(`${g}-`) ? lesson.classLabel : `${g}-1`,
+            });
+          }}
+          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+        >
+          {allowedGrades.map((g) => (
+            <option key={g} value={g}>{g}학년</option>
+          ))}
+        </select>
+
+        <select
+          value={classOpts.includes(lesson.classLabel) ? lesson.classLabel : '__custom'}
+          onChange={(e) => {
+            if (e.target.value !== '__custom') {
+              handleUpdateDraft(lesson.id, { classLabel: e.target.value });
+            }
+          }}
+          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+        >
+          {classOpts.map((c) => (
+            <option key={c} value={c}>{c}반</option>
+          ))}
+          {!classOpts.includes(lesson.classLabel) && (
+            <option value="__custom">{lesson.classLabel}</option>
+          )}
+        </select>
+
+        <span
+          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+            iv.outOfBounds
+              ? 'bg-rose-600 text-white'
+              : 'bg-white text-slate-600 ring-1 ring-slate-200'
+          }`}
+        >
+          {iv.startStr}~{iv.endStr}
+        </span>
+
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => handleUnassignLesson(lesson.id)}
+            className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-800"
+            title="수업은 유지하고 특별실만 미배정으로 전환"
+          >
+            미배정으로
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDeleteLesson(lesson.id)}
+            className="rounded p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600"
+            title="수업 삭제"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-extrabold text-white">
-                {day}요일 {period}교시
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-xs font-extrabold text-white">
+                {day}요일 {block.rangeLabel}
               </span>
               <h3 className="text-base font-extrabold text-slate-900">특별실 전체 일괄 배정</h3>
+              {block.shortNote && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                  {block.shortNote}시간
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              모든 특별실의 수업을 한 번에 채웁니다. 실제 시정표 기준으로 겹침이 없을 때만 저장됩니다.
+              수업 가능 학년({allowedGrades.join('·')}학년)만 표시됩니다. 실제 시정표 기준 겹침이 없을 때만 저장됩니다.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -268,11 +372,8 @@ export function PeriodBatchAssignModal({
                   getLessonInterval(a, state.schedules).startMin -
                   getLessonInterval(b, state.schedules).startMin,
               );
-            const matchingUnassigned = unassignedDraft.filter(
-              (l) => l.subject === room.category,
-            );
-            const canAddMore =
-              roomLessons.length < room.capacity || period === 4;
+            const matchingUnassigned = unassignedDraft.filter((l) => l.subject === room.category);
+            const canAddMore = roomLessons.length < room.capacity;
             const showPicker = addingForRoomId === room.id;
 
             return (
@@ -290,11 +391,6 @@ export function PeriodBatchAssignModal({
                     <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 ring-1 ring-slate-200">
                       {room.floor} · {room.category === 'science' ? '과학' : '체육'} · 수용 {room.capacity}반
                     </span>
-                    {period === 4 && (
-                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                        시차 병행 가능
-                      </span>
-                    )}
                   </div>
 
                   {canAddMore && (
@@ -317,112 +413,14 @@ export function PeriodBatchAssignModal({
                     </div>
                   )}
 
-                  {roomLessons.map((lesson) => {
-                    const iv = getLessonInterval(lesson, state.schedules);
-                    const hasRowError = errorConflicts.some((c) => c.lessonIds.includes(lesson.id));
-                    const classOpts = getClassOptions(lesson.grade);
+                  {roomLessons.map(renderLessonRow)}
 
-                    return (
-                      <div
-                        key={lesson.id}
-                        className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
-                          hasRowError
-                            ? 'border-rose-400 bg-rose-50/70'
-                            : 'border-slate-200 bg-slate-50/60'
-                        }`}
-                      >
-                        <select
-                          value={lesson.teacherId}
-                          onChange={(e) => {
-                            const t = teacherMap.get(e.target.value);
-                            handleUpdateDraft(lesson.id, {
-                              teacherId: e.target.value,
-                              subject: t?.subject ?? lesson.subject,
-                            });
-                          }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
-                        >
-                          {state.teachers.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name} ({t.subject === 'science' ? '과' : '체'})
-                            </option>
-                          ))}
-                        </select>
-
-                        <select
-                          value={lesson.grade}
-                          onChange={(e) => {
-                            const g = Number(e.target.value) as GradeNumber;
-                            handleUpdateDraft(lesson.id, {
-                              grade: g,
-                              classLabel: lesson.classLabel.startsWith(`${g}-`)
-                                ? lesson.classLabel
-                                : `${g}-1`,
-                            });
-                          }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
-                        >
-                          {GRADES.map((g) => (
-                            <option key={g} value={g}>{g}학년</option>
-                          ))}
-                        </select>
-
-                        <select
-                          value={classOpts.includes(lesson.classLabel) ? lesson.classLabel : '__custom'}
-                          onChange={(e) => {
-                            if (e.target.value !== '__custom') {
-                              handleUpdateDraft(lesson.id, { classLabel: e.target.value });
-                            }
-                          }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
-                        >
-                          {classOpts.map((c) => (
-                            <option key={c} value={c}>{c}반</option>
-                          ))}
-                          {!classOpts.includes(lesson.classLabel) && (
-                            <option value="__custom">{lesson.classLabel}</option>
-                          )}
-                        </select>
-
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                            iv.outOfBounds
-                              ? 'bg-rose-600 text-white'
-                              : 'bg-white text-slate-600 ring-1 ring-slate-200'
-                          }`}
-                        >
-                          {iv.startStr}~{iv.endStr}
-                        </span>
-
-                        <div className="ml-auto flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleUnassignLesson(lesson.id)}
-                            className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-800"
-                            title="수업은 유지하고 특별실만 미배정으로 전환"
-                          >
-                            미배정으로
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLesson(lesson.id)}
-                            className="rounded p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600"
-                            title="수업 삭제"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Quick picker to pull unassigned lesson OR add a fresh lesson */}
                   {showPicker && (
                     <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-2.5 space-y-2">
                       {matchingUnassigned.length > 0 && (
                         <div>
                           <div className="mb-1 text-[11px] font-bold text-teal-900">
-                            이 교시의 미배정 수업 가져오기
+                            이 시간대의 미배정 수업 가져오기
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {matchingUnassigned.map((u) => {
@@ -505,88 +503,7 @@ export function PeriodBatchAssignModal({
                     </div>
                   )}
 
-                  {classroomLessons.map((lesson) => {
-                    const iv = getLessonInterval(lesson, state.schedules);
-                    const hasRowError = errorConflicts.some((c) => c.lessonIds.includes(lesson.id));
-                    const classOpts = getClassOptions(lesson.grade);
-
-                    return (
-                      <div
-                        key={lesson.id}
-                        className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
-                          hasRowError ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-slate-50/60'
-                        }`}
-                      >
-                        <select
-                          value={lesson.teacherId}
-                          onChange={(e) => {
-                            const t = teacherMap.get(e.target.value);
-                            handleUpdateDraft(lesson.id, {
-                              teacherId: e.target.value,
-                              subject: t?.subject ?? lesson.subject,
-                            });
-                          }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
-                        >
-                          {state.teachers.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name} ({t.subject === 'science' ? '과' : '체'})
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={lesson.grade}
-                          onChange={(e) => {
-                            const g = Number(e.target.value) as GradeNumber;
-                            handleUpdateDraft(lesson.id, {
-                              grade: g,
-                              classLabel: lesson.classLabel.startsWith(`${g}-`) ? lesson.classLabel : `${g}-1`,
-                            });
-                          }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
-                        >
-                          {GRADES.map((g) => (
-                            <option key={g} value={g}>{g}학년</option>
-                          ))}
-                        </select>
-                        <select
-                          value={classOpts.includes(lesson.classLabel) ? lesson.classLabel : '__custom'}
-                          onChange={(e) => {
-                            if (e.target.value !== '__custom') {
-                              handleUpdateDraft(lesson.id, { classLabel: e.target.value });
-                            }
-                          }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
-                        >
-                          {classOpts.map((c) => (
-                            <option key={c} value={c}>{c}반</option>
-                          ))}
-                          {!classOpts.includes(lesson.classLabel) && (
-                            <option value="__custom">{lesson.classLabel}</option>
-                          )}
-                        </select>
-                        <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
-                          {iv.startStr}~{iv.endStr}
-                        </span>
-                        <div className="ml-auto flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleUnassignLesson(lesson.id)}
-                            className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-800"
-                          >
-                            미배정으로
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLesson(lesson.id)}
-                            className="rounded p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {classroomLessons.map(renderLessonRow)}
 
                   {showPicker && (
                     <div className="rounded-lg border border-slate-300 bg-slate-50 p-2.5 space-y-2">
@@ -637,11 +554,10 @@ export function PeriodBatchAssignModal({
             );
           })()}
 
-          {/* Unassigned summary section */}
           {unassignedDraft.length > 0 && (
             <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-3">
               <div className="mb-1.5 text-xs font-bold text-amber-900">
-                현재 이 교시의 미배정 수업 ({unassignedDraft.length}건)
+                현재 이 시간대의 미배정 수업 ({unassignedDraft.length}건)
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {unassignedDraft.map((u) => {
@@ -666,9 +582,9 @@ export function PeriodBatchAssignModal({
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-3">
           <span className="text-xs text-slate-500">
-            이 교시 전체 특별실 배정: 총{' '}
+            이 시간대 전체 배정(교실 포함): 총{' '}
             <strong className="text-slate-900">
-              {draftLessons.filter((l) => l.roomId !== null && l.roomId !== 'classroom').length}건
+              {draftLessons.filter((l) => l.roomId !== null).length}건
             </strong>
           </span>
           <div className="flex items-center gap-2">

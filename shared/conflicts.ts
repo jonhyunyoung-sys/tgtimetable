@@ -2,10 +2,13 @@ import {
   Conflict,
   DAYS,
   DayOfWeek,
+  GRADES,
   GradeNumber,
   GradeSchedule,
   Lesson,
+  PERIODS,
   SpecialRoom,
+  TimeBlock,
   TimetableState,
 } from './types.ts';
 
@@ -595,6 +598,156 @@ export function computePeriodAutoFill(
 
   const targets = workingLessons
     .filter((l) => l.day === day && l.period === period && l.roomId === null)
+    .sort((a, b) => {
+      if (a.subject !== b.subject) return a.subject === 'science' ? -1 : 1;
+      const ivA = getLessonInterval(a, state.schedules);
+      const ivB = getLessonInterval(b, state.schedules);
+      if (ivA.startMin !== ivB.startMin) return ivA.startMin - ivB.startMin;
+      return a.teacherId.localeCompare(b.teacherId);
+    });
+
+  const updated: Lesson[] = [];
+  for (const lesson of targets) {
+    const availabilities = getRoomAvailability(
+      workingState,
+      lesson.day,
+      lesson.grade,
+      lesson.period,
+      lesson.id,
+      lesson.teacherId,
+      lesson.classLabel,
+    ).filter((a) => a.room.category === lesson.subject && a.status !== 'full');
+
+    if (availabilities.length === 0) continue;
+
+    availabilities.sort((x, y) => {
+      const rank = (s: string) => (s === 'available' ? 3 : s === 'partial' ? 2 : 1);
+      const diff = rank(y.status) - rank(x.status);
+      if (diff !== 0) return diff;
+      if (x.peakUsed !== y.peakUsed) return x.peakUsed - y.peakUsed;
+      return x.room.id.localeCompare(y.room.id);
+    });
+
+    const chosen = availabilities[0].room.id;
+    lesson.roomId = chosen;
+    updated.push({ ...lesson });
+  }
+
+  return updated;
+}
+
+/**
+ * Determine which real-time block ID a lesson belongs to.
+ * Period 4 splits cleanly into pre-lunch ('b4-pre': 1·5·6학년) and post-lunch ('b4-post': 2·3·4학년).
+ */
+export function getLessonTimeBlockId(
+  lesson: Pick<Lesson, 'grade' | 'period'>,
+  schedules: Record<GradeNumber, GradeSchedule>,
+): string {
+  const sched = schedules[lesson.grade];
+  if (lesson.period === 4 && sched) {
+    return lesson.period <= sched.lunchAfterPeriod ? 'b4-pre' : 'b4-post';
+  }
+  return `b${lesson.period}`;
+}
+
+/**
+ * Build chronological real-clock time blocks across all grades, separating
+ * period 4 into pre-lunch (1·5·6학년 수업 / 2·3·4학년 점심) and
+ * post-lunch (2·3·4학년 수업 / 1·5·6학년 점심).
+ */
+export function buildRealTimeBlocks(
+  schedules: Record<GradeNumber, GradeSchedule>,
+): TimeBlock[] {
+  const blocks: TimeBlock[] = [];
+
+  for (const p of PERIODS) {
+    if (p === 4) {
+      const preGrades = GRADES.filter((g) => {
+        const s = schedules[g];
+        return s?.periods[4] && 4 <= s.lunchAfterPeriod;
+      });
+      const postGrades = GRADES.filter((g) => {
+        const s = schedules[g];
+        return s?.periods[4] && 4 > s.lunchAfterPeriod;
+      });
+
+      const preStarts = preGrades.map((g) => parseTimeToMinutes(schedules[g].periods[4]!.start));
+      const preEnds = preGrades.map((g) => parseTimeToMinutes(schedules[g].periods[4]!.end));
+      const preRange =
+        preGrades.length > 0
+          ? `${formatMinutes(Math.min(...preStarts))}~${formatMinutes(Math.max(...preEnds))}`
+          : '11:20~12:10';
+
+      const postStarts = postGrades.map((g) => parseTimeToMinutes(schedules[g].periods[4]!.start));
+      const postEnds = postGrades.map((g) => parseTimeToMinutes(schedules[g].periods[4]!.end));
+      const postRange =
+        postGrades.length > 0
+          ? `${formatMinutes(Math.min(...postStarts))}~${formatMinutes(Math.max(...postEnds))}`
+          : '12:10~13:00';
+
+      blocks.push({
+        id: 'b4-pre',
+        period: 4,
+        slotKind: 'preLunch',
+        rangeLabel: preRange,
+        shortNote: postGrades.length > 0 ? `${postGrades.join('·')} 점심` : undefined,
+        activeGrades: preGrades,
+        lunchGrades: postGrades,
+      });
+
+      blocks.push({
+        id: 'b4-post',
+        period: 4,
+        slotKind: 'postLunch',
+        rangeLabel: postRange,
+        shortNote: preGrades.length > 0 ? `${preGrades.join('·')} 점심` : undefined,
+        activeGrades: postGrades,
+        lunchGrades: preGrades,
+      });
+      continue;
+    }
+
+    const activeGrades = GRADES.filter((g) => Boolean(schedules[g]?.periods[p]));
+    const starts = activeGrades.map((g) => parseTimeToMinutes(schedules[g].periods[p]!.start));
+    const ends = activeGrades.map((g) => parseTimeToMinutes(schedules[g].periods[p]!.end));
+    const rangeLabel =
+      activeGrades.length > 0
+        ? `${formatMinutes(Math.min(...starts))}~${formatMinutes(Math.max(...ends))}`
+        : '-';
+
+    blocks.push({
+      id: `b${p}`,
+      period: p,
+      slotKind: 'regular',
+      rangeLabel,
+      activeGrades,
+      lunchGrades: [],
+    });
+  }
+
+  return blocks;
+}
+
+/**
+ * Deterministically assign unassigned lessons belonging to (day, block) to matching
+ * special rooms that still have non-overlapping real-clock capacity.
+ */
+export function computeBlockAutoFill(
+  state: TimetableState,
+  day: DayOfWeek,
+  block: TimeBlock,
+): Lesson[] {
+  const workingLessons = state.lessons.map((l) => ({ ...l }));
+  const workingState: TimetableState = { ...state, lessons: workingLessons };
+
+  const targets = workingLessons
+    .filter(
+      (l) =>
+        l.day === day &&
+        l.roomId === null &&
+        getLessonTimeBlockId(l, state.schedules) === block.id,
+    )
     .sort((a, b) => {
       if (a.subject !== b.subject) return a.subject === 'science' ? -1 : 1;
       const ivA = getLessonInterval(a, state.schedules);

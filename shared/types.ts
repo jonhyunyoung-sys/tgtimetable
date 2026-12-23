@@ -11,6 +11,16 @@ export interface PeriodTime {
   end: string;   // "HH:MM"
 }
 
+export interface TimeBlock {
+  id: string; // 'b1' | 'b2' | 'b3' | 'b4-pre' | 'b4-post' | 'b5' | 'b6'
+  period: number;
+  slotKind: 'regular' | 'preLunch' | 'postLunch';
+  rangeLabel: string; // e.g. '09:00~09:40', '11:20~12:10', '12:10~13:00'
+  shortNote?: string; // e.g. '2·3·4 점심', '1·5·6 점심'
+  activeGrades: GradeNumber[];
+  lunchGrades: GradeNumber[];
+}
+
 export interface GradeSchedule {
   grade: GradeNumber;
   classCount: number;
