@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, XCircle } from 'lucide-react';
+import { AlertTriangle, Minus, Plus, Trash2, XCircle } from 'lucide-react';
 import {
   Conflict,
   DAYS,
@@ -15,9 +15,17 @@ interface ClassAuditViewProps {
   state: TimetableState;
   conflicts: Conflict[];
   onEditLesson: (lesson: Lesson) => void;
+  onSetClassCount: (grade: GradeNumber, classCount: number) => void;
+  onPruneExcessClasses: (grade: GradeNumber) => void;
 }
 
-export function ClassAuditView({ state, conflicts, onEditLesson }: ClassAuditViewProps) {
+export function ClassAuditView({
+  state,
+  conflicts,
+  onEditLesson,
+  onSetClassCount,
+  onPruneExcessClasses,
+}: ClassAuditViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<GradeNumber>(5);
   const [selectedClass, setSelectedClass] = useState<string>('5-1');
 
@@ -39,6 +47,11 @@ export function ClassAuditView({ state, conflicts, onEditLesson }: ClassAuditVie
     return map;
   }, [state.lessons, conflictMap]);
 
+  const totalClasses = useMemo(
+    () => GRADES.reduce((sum, g) => sum + (state.schedules[g]?.classCount ?? 0), 0),
+    [state.schedules],
+  );
+
   const sched = state.schedules[selectedGrade];
 
   const selectedLessons = useMemo(
@@ -57,12 +70,20 @@ export function ClassAuditView({ state, conflicts, onEditLesson }: ClassAuditVie
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-extrabold text-slate-900">전교 학급별 과학·체육 배정 현황</h2>
-            <p className="text-xs text-slate-500">학급을 클릭하면 해당 학년의 정확한 시정표(점심 위치 포함)로 시간표를 확인합니다.</p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-extrabold text-slate-900">전교 학급별 과학·체육 배정 현황</h2>
+              <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                총 {totalClasses}학급
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              학년별 <strong className="text-slate-700">- / +</strong> 버튼으로 내년도 반 수를 바로 조절하세요. 학급을 클릭하면 해당 학년 시정표로 주간 시간표를 확인합니다.
+            </p>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-teal-500" /> 과학 시수</span>
             <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-orange-500" /> 체육 시수</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full border border-dashed border-rose-500 bg-rose-100" /> 반 수 초과</span>
           </div>
         </div>
 
@@ -72,10 +93,60 @@ export function ClassAuditView({ state, conflicts, onEditLesson }: ClassAuditVie
             const labels = Array.from({ length: count }, (_, i) => `${g}-${i + 1}`);
             if (g === 3 || g === 4) labels.push(`${g}-스강`);
 
+            // Find concrete numbered classes with lessons exceeding current classCount
+            const excessLabels = Array.from(
+              new Set(
+                state.lessons
+                  .filter((l) => l.grade === g)
+                  .map((l) => l.classLabel.trim())
+                  .filter((lbl) => {
+                    const m = lbl.match(/^(\d+)-(\d+)$/);
+                    return m && parseInt(m[2], 10) > count;
+                  }),
+              ),
+            ).sort((a, b) => parseInt(a.split('-')[1], 10) - parseInt(b.split('-')[1], 10));
+
+            const excessLessonCount = state.lessons.filter((l) => {
+              if (l.grade !== g) return false;
+              const m = l.classLabel.trim().match(/^(\d+)-(\d+)$/);
+              return m && parseInt(m[2], 10) > count;
+            }).length;
+
             return (
-              <div key={g} className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
-                <div className="w-16 shrink-0 text-xs font-extrabold text-slate-700">{g}학년</div>
-                <div className="flex flex-wrap gap-1.5">
+              <div
+                key={g}
+                className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50/40 p-2 sm:flex-row sm:items-center"
+              >
+                {/* Grade label + inline class-count stepper */}
+                <div className="flex w-[156px] shrink-0 items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-slate-800">{g}학년</span>
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => onSetClassCount(g, Math.max(1, count - 1))}
+                      disabled={count <= 1}
+                      className="rounded-l-lg p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                      title={`${g}학년 반 수 줄이기`}
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="min-w-[38px] text-center font-mono text-[11px] font-extrabold text-slate-900">
+                      {count}반
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSetClassCount(g, Math.min(20, count + 1))}
+                      disabled={count >= 20}
+                      className="rounded-r-lg p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                      title={`${g}학년 반 수 늘리기`}
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Class chips */}
+                <div className="flex flex-1 flex-wrap items-center gap-1.5">
                   {labels.map((label) => {
                     const st = classStats.get(label) ?? { sci: 0, pe: 0, errors: 0, warnings: 0 };
                     const active = selectedClass === label;
@@ -84,14 +155,14 @@ export function ClassAuditView({ state, conflicts, onEditLesson }: ClassAuditVie
                         key={label}
                         type="button"
                         onClick={() => handleSelectClass(g, label)}
-                        className={`flex min-w-[72px] flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition ${
+                        className={`flex min-w-[70px] flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition ${
                           active
                             ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
                             : st.errors > 0
                               ? 'border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100'
                               : st.warnings > 0
                                 ? 'border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100'
-                                : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 hover:bg-white'
+                                : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
                         }`}
                       >
                         <div className="flex w-full items-center justify-between gap-1">
@@ -109,6 +180,57 @@ export function ClassAuditView({ state, conflicts, onEditLesson }: ClassAuditVie
                       </button>
                     );
                   })}
+
+                  {excessLabels.map((label) => {
+                    const st = classStats.get(label) ?? { sci: 0, pe: 0, errors: 0, warnings: 0 };
+                    const active = selectedClass === label;
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => handleSelectClass(g, label)}
+                        className={`flex min-w-[74px] flex-col items-start rounded-xl border border-dashed px-2.5 py-1.5 text-left transition ${
+                          active
+                            ? 'border-rose-700 bg-rose-700 text-white shadow-sm'
+                            : 'border-rose-400 bg-rose-50/80 text-rose-900 hover:bg-rose-100'
+                        }`}
+                        title={`${g}학년 현재 설정(${count}반)을 초과하는 반`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span className="text-xs font-extrabold">{label}</span>
+                          <span
+                            className={`rounded px-1 text-[9px] font-bold ${
+                              active ? 'bg-white/25 text-white' : 'bg-rose-600 text-white'
+                            }`}
+                          >
+                            초과
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px]">
+                          <span>과{st.sci}</span>
+                          <span>체{st.pe}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {excessLessonCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `${g}학년 ${count}반을 초과하는 수업 ${excessLessonCount}건(${excessLabels.join(', ')})을 삭제할까요?\n(변경 이력에서 되돌릴 수 있습니다.)`,
+                          )
+                        ) {
+                          onPruneExcessClasses(g);
+                        }
+                      }}
+                      className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3 w-3" /> 초과 반 수업 정리 ({excessLessonCount})
+                    </button>
+                  )}
                 </div>
               </div>
             );

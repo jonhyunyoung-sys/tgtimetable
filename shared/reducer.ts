@@ -146,6 +146,36 @@ export function applyAction(
       };
     }
 
+    case 'SET_GRADE_CLASS_COUNT': {
+      const target = state.schedules[action.grade];
+      if (!target) return state;
+      const classCount = Math.min(20, Math.max(1, Math.round(action.classCount)));
+      return {
+        ...state,
+        schedules: {
+          ...state.schedules,
+          [action.grade]: {
+            ...target,
+            classCount,
+          },
+        },
+        updatedAt: now,
+      };
+    }
+
+    case 'PRUNE_EXCESS_CLASS_LESSONS': {
+      const target = state.schedules[action.grade];
+      if (!target) return state;
+      const maxClass = target.classCount;
+      const lessons = state.lessons.filter((l) => {
+        if (l.grade !== action.grade) return true;
+        const m = l.classLabel.trim().match(/^(\d+)-(\d+)$/);
+        if (!m) return true; // preserve flexible labels like 3-스강, 4-스강
+        return parseInt(m[2], 10) <= maxClass;
+      });
+      return { ...state, lessons, updatedAt: now };
+    }
+
     case 'UPDATE_TITLE': {
       return {
         ...state,

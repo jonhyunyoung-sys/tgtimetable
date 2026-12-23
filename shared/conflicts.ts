@@ -130,6 +130,27 @@ export function detectConflicts(state: TimetableState): Conflict[] {
       });
     }
 
+    const maxClass = state.schedules[lesson.grade]?.classCount;
+    const classMatch = lesson.classLabel.trim().match(/^([1-6])-(\d+)$/);
+    if (maxClass && classMatch) {
+      const classNum = parseInt(classMatch[2], 10);
+      if (classNum > maxClass) {
+        conflicts.push({
+          id: `classrange:${lesson.id}`,
+          type: 'class_out_of_range',
+          severity: 'warning',
+          day: lesson.day,
+          teacherId: lesson.teacherId,
+          classLabel: lesson.classLabel,
+          startMin: iv.missingTime ? undefined : iv.startMin,
+          endMin: iv.missingTime ? undefined : iv.endMin,
+          message: `${lesson.classLabel}반 학급수 초과`,
+          detail: `${lesson.grade}학년은 현재 ${maxClass}반까지 설정됨 (${teacherName} · ${lesson.day} ${lesson.period}교시)`,
+          lessonIds: [lesson.id],
+        });
+      }
+    }
+
     if (lesson.roomId === null) {
       conflicts.push({
         id: `unassigned:${lesson.id}`,
@@ -375,6 +396,7 @@ export function detectConflicts(state: TimetableState): Conflict[] {
       period_out_of_bounds: 3,
       room_tight_gap: 4,
       room_unassigned: 5,
+      class_out_of_range: 5,
     };
     if (typeOrder[a.type] !== typeOrder[b.type]) return typeOrder[a.type] - typeOrder[b.type];
     const da = dayRank.get(a.day) ?? 0;

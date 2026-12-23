@@ -9,6 +9,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Settings,
+  Users,
   Wifi,
   WifiOff,
   X,
@@ -17,6 +18,8 @@ import {
   Collaborator,
   Conflict,
   DayOfWeek,
+  GRADES,
+  GradeNumber,
   Lesson,
   MemoTag,
   RoomId,
@@ -32,6 +35,7 @@ import { ClassAuditView } from './components/ClassAuditView.tsx';
 import { CollabSidebar } from './components/CollabSidebar.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { PrintSheet } from './components/PrintSheet.tsx';
+import { ClassCountModal } from './components/ClassCountModal.tsx';
 
 type ActiveTab = 'timeline' | 'teachers' | 'classes' | 'settings';
 
@@ -56,6 +60,7 @@ export function App() {
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('화');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [editorDraft, setEditorDraft] = useState<LessonEditorDraft | null>(null);
+  const [showClassCountModal, setShowClassCountModal] = useState<boolean>(false);
 
   const boardId = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -156,6 +161,25 @@ export function App() {
     collab.dispatch({ type: 'AUTO_ASSIGN_ROOMS', onlyUnassigned: true }, '미배정 특별실 자동배정');
   };
 
+  const handleSetClassCount = (grade: GradeNumber, classCount: number) => {
+    const clamped = Math.min(20, Math.max(1, Math.round(classCount)));
+    collab.dispatch(
+      { type: 'SET_GRADE_CLASS_COUNT', grade, classCount: clamped },
+      `${grade}학년 학급수 ${clamped}반으로 변경`,
+    );
+  };
+
+  const handlePruneExcessClasses = (grade: GradeNumber) => {
+    collab.dispatch(
+      { type: 'PRUNE_EXCESS_CLASS_LESSONS', grade },
+      `${grade}학년 초과 학급 수업 정리`,
+    );
+  };
+
+  const totalClasses = state
+    ? GRADES.reduce((sum, g) => sum + (state.schedules[g]?.classCount ?? 0), 0)
+    : 0;
+
   if (!state) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
@@ -213,8 +237,18 @@ export function App() {
             </nav>
           </div>
 
-          {/* Right: Status, Presence, Conflict pill, Sidebar toggle */}
+          {/* Right: Class count quick button, Status, Presence, Conflict pill, Sidebar toggle */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowClassCountModal(true)}
+              className="hidden items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 transition hover:border-slate-400 hover:bg-white sm:inline-flex"
+              title="학년별 반 수 조절"
+            >
+              <Users className="h-3.5 w-3.5 text-slate-500" />
+              <span>학급 {totalClasses}반</span>
+            </button>
+
             {/* Conflict summary pill */}
             <button
               type="button"
@@ -357,6 +391,8 @@ export function App() {
                 state={state}
                 conflicts={conflicts}
                 onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
+                onSetClassCount={handleSetClassCount}
+                onPruneExcessClasses={handlePruneExcessClasses}
               />
             )}
 
@@ -429,6 +465,16 @@ export function App() {
           onSave={handleSaveLessons}
           onDelete={handleDeleteLesson}
           onClose={() => setEditorDraft(null)}
+        />
+      )}
+
+      {/* Class count modal */}
+      {showClassCountModal && (
+        <ClassCountModal
+          state={state}
+          onSetClassCount={handleSetClassCount}
+          onPruneExcessClasses={handlePruneExcessClasses}
+          onClose={() => setShowClassCountModal(false)}
         />
       )}
     </>

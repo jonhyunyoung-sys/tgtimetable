@@ -273,6 +273,30 @@ export function LessonEditorModal({
             </div>
           </div>
 
+          {/* Quick-select class chips synced with grade classCount */}
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[10px] font-semibold text-slate-500">
+              {grade}학년 ({classOptions.filter((c) => !c.includes('스강')).length}반):
+            </span>
+            {classOptions.map((opt) => {
+              const active = classLabel.trim() === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setClassLabel(opt)}
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
+                    active
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-white'
+                  }`}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Computed real-clock timing banner */}
           <div
             className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${

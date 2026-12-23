@@ -28,10 +28,8 @@ interface TimelineViewProps {
   onAutoAssign: () => void;
 }
 
-const START_MIN = 8 * 60 + 50; // 08:50
-const END_MIN = 14 * 60 + 50;  // 14:50
-const PX_PER_MIN = 2.2;
-const CANVAS_HEIGHT = (END_MIN - START_MIN) * PX_PER_MIN;
+const START_MIN = 8 * 60 + 55; // 08:55
+const END_MIN = 14 * 60 + 45;  // 14:45
 
 interface LaidOutBlock {
   lesson: Lesson;
@@ -43,9 +41,10 @@ interface LaidOutBlock {
   totalCols: number;
 }
 
-function layoutColumnBlocks(items: Array<{ lesson: Lesson; startMin: number; endMin: number; startStr: string; endStr: string }>): LaidOutBlock[] {
+function layoutColumnBlocks(
+  items: Array<{ lesson: Lesson; startMin: number; endMin: number; startStr: string; endStr: string }>,
+): LaidOutBlock[] {
   const sorted = [...items].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
-  // Group connected overlapping clusters so width splits evenly within each cluster
   const result: LaidOutBlock[] = [];
   let cluster: typeof sorted = [];
   let clusterEnd = -1;
@@ -86,11 +85,36 @@ function layoutColumnBlocks(items: Array<{ lesson: Lesson; startMin: number; end
   return result;
 }
 
-const RULER_GROUPS: Array<{ label: string; grade: GradeNumber; accent: string }> = [
-  { label: '1학년', grade: 1, accent: 'bg-sky-50 text-sky-800 border-sky-200' },
-  { label: '2학년', grade: 2, accent: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-  { label: '3~4', grade: 3, accent: 'bg-teal-50 text-teal-800 border-teal-200' },
-  { label: '5~6', grade: 5, accent: 'bg-orange-50 text-orange-800 border-orange-200' },
+const RULER_GROUPS: Array<{
+  label: string;
+  grade: GradeNumber;
+  headerClass: string;
+  cellClass: string;
+}> = [
+  {
+    label: '1학년',
+    grade: 1,
+    headerClass: 'bg-sky-100 text-sky-900 border-sky-300',
+    cellClass: 'bg-sky-100/90 border-sky-300 border-l-[3px] border-l-sky-500 text-sky-950 hover:bg-sky-200/80',
+  },
+  {
+    label: '2학년',
+    grade: 2,
+    headerClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    cellClass: 'bg-indigo-100/90 border-indigo-300 border-l-[3px] border-l-indigo-500 text-indigo-950 hover:bg-indigo-200/80',
+  },
+  {
+    label: '3~4',
+    grade: 3,
+    headerClass: 'bg-teal-100 text-teal-900 border-teal-300',
+    cellClass: 'bg-teal-100/90 border-teal-300 border-l-[3px] border-l-teal-500 text-teal-950 hover:bg-teal-200/80',
+  },
+  {
+    label: '5~6',
+    grade: 5,
+    headerClass: 'bg-orange-100 text-orange-900 border-orange-300',
+    cellClass: 'bg-orange-100/90 border-orange-300 border-l-[3px] border-l-orange-500 text-orange-950 hover:bg-orange-200/80',
+  },
 ];
 
 export function TimelineView({
@@ -104,9 +128,14 @@ export function TimelineView({
   onAutoAssign,
 }: TimelineViewProps) {
   const [filter, setFilter] = useState<'all' | 'science' | 'pe'>('all');
+  const [density, setDensity] = useState<'compact' | 'expanded'>('compact');
   const [hoverTeacherId, setHoverTeacherId] = useState<string | null>(null);
+  const [hoveredBand, setHoveredBand] = useState<{ startMin: number; endMin: number; label: string } | null>(null);
   const [dragLessonId, setDragLessonId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+
+  const pxPerMin = density === 'compact' ? 1.48 : 2.1;
+  const canvasHeight = Math.round((END_MIN - START_MIN) * pxPerMin);
 
   const teacherMap = useMemo(() => new Map(state.teachers.map((t) => [t.id, t])), [state.teachers]);
   const conflictMap = useMemo(() => buildLessonConflictMap(conflicts), [conflicts]);
@@ -179,8 +208,10 @@ export function TimelineView({
   }, [dayLessons]);
 
   const timeTicks = useMemo(() => {
-    const ticks: number[] = [];
-    for (let m = 9 * 60; m <= 14 * 60 + 40; m += 30) ticks.push(m);
+    const ticks: Array<{ min: number; isHour: boolean }> = [];
+    for (let m = 9 * 60; m <= 14 * 60 + 30; m += 30) {
+      ticks.push({ min: m, isHour: m % 60 === 0 });
+    }
     return ticks;
   }, []);
 
@@ -199,10 +230,10 @@ export function TimelineView({
   };
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      {/* Top toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-2xs">
-        <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+    <div className="flex h-full flex-col gap-2">
+      {/* Condensed top toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 shadow-2xs">
+        <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-0.5">
           {DAYS.map((d) => {
             const cnt = dayConflictCounts.get(d)!;
             const active = selectedDay === d;
@@ -211,7 +242,7 @@ export function TimelineView({
                 key={d}
                 type="button"
                 onClick={() => onSelectDay(d)}
-                className={`relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold transition ${
+                className={`relative flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-bold transition sm:text-sm ${
                   active
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -232,8 +263,30 @@ export function TimelineView({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Density toggle */}
+          <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setDensity('compact')}
+              className={`rounded-md px-2.5 py-1 transition ${
+                density === 'compact' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              한눈에
+            </button>
+            <button
+              type="button"
+              onClick={() => setDensity('expanded')}
+              className={`rounded-md px-2.5 py-1 transition ${
+                density === 'expanded' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              크게
+            </button>
+          </div>
+
+          <div className="flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
             {([
               ['all', '전체'],
               ['science', '과학실만'],
@@ -255,43 +308,51 @@ export function TimelineView({
           <button
             type="button"
             onClick={onAutoAssign}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-teal-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-teal-700"
           >
             <Sparkles className="h-3.5 w-3.5" /> 미배정 자동배정
           </button>
         </div>
       </div>
 
-      {/* Hint bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
+      {/* Single compact legend strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5 text-[11px] text-slate-500">
         <span>
-          학년별 실제 종례·점심 시정표(분 단위)로 그려집니다. 수업 카드를 다른 특별실 열로{' '}
-          <strong className="text-slate-700">드래그</strong>해 배정을 바꿀 수 있습니다.
+          좌측 시정표·수업에 마우스를 올리면 동일 시간대 가로 기준선이 표시됩니다. 카드를 드래그해 특별실을 변경하세요.
         </span>
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-teal-500" /> 과학</span>
           <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-orange-500" /> 체육</span>
           <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> 정원 초과/중복</span>
-          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> 5분 미만 교체/미배정</span>
+          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> 교체 주의/미배정</span>
         </div>
       </div>
 
       {/* Main timeline grid */}
       <div className="flex-1 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
-        <div className="min-w-[920px]">
+        <div className="min-w-[980px]">
           {/* Sticky Header Row */}
           <div className="sticky top-0 z-20 flex border-b border-slate-200 bg-slate-50/95 backdrop-blur-xs">
-            {/* Bell ruler header */}
-            <div className="w-[216px] shrink-0 border-r border-slate-200 px-2 py-2">
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                학년별 실제 시정표 ({selectedDay})
+            {/* Bell ruler header: 2 zones (48px clock + 224px 4 grades = 272px) */}
+            <div className="flex w-[272px] shrink-0 border-r border-slate-200">
+              <div className="flex w-[48px] shrink-0 flex-col items-center justify-center border-r border-slate-200 bg-white px-1 py-1.5 text-[10px] font-extrabold text-slate-600">
+                <span>시각</span>
+                <span className="font-mono text-[9px] font-semibold text-slate-400">({selectedDay})</span>
               </div>
-              <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-bold text-slate-700">
-                {RULER_GROUPS.map((g) => (
-                  <div key={g.label} className="rounded bg-white px-1 py-0.5 ring-1 ring-slate-200">
-                    {g.label}
-                  </div>
-                ))}
+              <div className="flex flex-1 flex-col justify-center px-1.5 py-1.5">
+                <div className="mb-1 text-[10px] font-bold tracking-tight text-slate-500">
+                  학년별 시정표 (클릭·호버 기준선)
+                </div>
+                <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-extrabold">
+                  {RULER_GROUPS.map((g) => (
+                    <div
+                      key={g.label}
+                      className={`rounded border px-0.5 py-0.5 ${g.headerClass}`}
+                    >
+                      {g.label}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -300,7 +361,7 @@ export function TimelineView({
               {visibleRooms.map((room) => (
                 <div
                   key={room.id}
-                  className="flex flex-1 min-w-[132px] flex-col justify-between border-r border-slate-200 px-2.5 py-2"
+                  className="flex flex-1 min-w-[128px] flex-col justify-between border-r border-slate-200 px-2.5 py-1.5"
                 >
                   <div className="flex items-center gap-1.5">
                     <span
@@ -309,7 +370,7 @@ export function TimelineView({
                     />
                     <span className="truncate text-xs font-bold text-slate-900">{room.name}</span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] font-medium text-slate-500">
+                  <div className="mt-0.5 flex items-center justify-between text-[10px] font-medium text-slate-500">
                     <span>{room.floor} · 수용 {room.capacity}반</span>
                     <button
                       type="button"
@@ -323,79 +384,153 @@ export function TimelineView({
               ))}
 
               {/* Unassigned / classroom column */}
-              <div className="flex flex-1 min-w-[132px] flex-col justify-between bg-slate-100/70 px-2.5 py-2">
+              <div className="flex flex-1 min-w-[128px] flex-col justify-between bg-slate-100/70 px-2.5 py-1.5">
                 <div className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-400" />
                   <span className="truncate text-xs font-bold text-slate-700">미배정 · 교실</span>
                 </div>
-                <div className="mt-1 text-[10px] font-medium text-slate-500">
-                  {unassignedBlocks.length}개 수업 (드래그해 배정)
+                <div className="mt-0.5 text-[10px] font-medium text-slate-500">
+                  {unassignedBlocks.length}개 수업 (드래그 배정)
                 </div>
               </div>
             </div>
           </div>
 
           {/* Canvas Row */}
-          <div className="relative flex" style={{ height: CANVAS_HEIGHT }}>
-            {/* Left Bell-Schedule Ruler */}
-            <div className="relative w-[216px] shrink-0 border-r border-slate-200 bg-slate-50/40">
-              {/* Time horizontal lines & labels */}
-              {timeTicks.map((m) => (
-                <div
-                  key={m}
-                  className="pointer-events-none absolute left-0 right-0 border-t border-slate-200/70"
-                  style={{ top: (m - START_MIN) * PX_PER_MIN }}
-                >
-                  <span className="absolute -top-2 left-1 rounded bg-white/90 px-1 font-mono text-[9px] font-semibold text-slate-400">
-                    {formatMinutes(m)}
-                  </span>
-                </div>
-              ))}
+          <div className="relative flex" style={{ height: canvasHeight }}>
+            {/* Cross-timeline horizontal hover guide */}
+            {hoveredBand && (
+              <div
+                className="pointer-events-none absolute left-[48px] right-0 z-[15] border-y border-indigo-400/60 bg-indigo-500/[0.07]"
+                style={{
+                  top: (hoveredBand.startMin - START_MIN) * pxPerMin,
+                  height: Math.max(12, (hoveredBand.endMin - hoveredBand.startMin) * pxPerMin),
+                }}
+              >
+                <span className="sticky left-[278px] float-right mr-1 mt-0.5 rounded bg-indigo-600/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white shadow-2xs">
+                  {hoveredBand.label}
+                </span>
+              </div>
+            )}
 
-              {/* 4 Grade timing strips */}
-              <div className="absolute bottom-0 left-0 right-0 top-0 grid grid-cols-4 gap-1 px-2">
-                {RULER_GROUPS.map((g) => {
-                  const sched = state.schedules[g.grade];
-                  const maxP = sched.maxPeriods[selectedDay] ?? 5;
-                  const lunchStart = parseTimeToMinutes(sched.lunch.start);
-                  const lunchEnd = parseTimeToMinutes(sched.lunch.end);
-                  return (
-                    <div key={g.label} className="relative">
-                      {/* Lunch band */}
-                      <div
-                        className="absolute left-0 right-0 flex items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50/75 text-[9px] font-bold text-amber-700"
-                        style={{
-                          top: (lunchStart - START_MIN) * PX_PER_MIN,
-                          height: Math.max(18, (lunchEnd - lunchStart) * PX_PER_MIN),
-                        }}
-                      >
-                        점심
+            {/* Left Bell-Schedule Ruler (Zone A + Zone B) */}
+            <div className="relative flex w-[272px] shrink-0 border-r border-slate-200">
+              {/* Zone A: Dedicated Clock Axis (48px) */}
+              <div className="relative w-[48px] shrink-0 border-r border-slate-200 bg-white">
+                {timeTicks.map(({ min, isHour }) => (
+                  <div
+                    key={min}
+                    className={`pointer-events-none absolute left-0 right-0 flex justify-end pr-1.5 ${
+                      isHour ? 'border-t border-slate-300' : 'border-t border-slate-100'
+                    }`}
+                    style={{ top: (min - START_MIN) * pxPerMin }}
+                  >
+                    <span
+                      className={`-mt-2 bg-white px-0.5 font-mono leading-none ${
+                        isHour
+                          ? 'text-[11px] font-bold text-slate-700'
+                          : 'text-[9.5px] font-medium text-slate-400'
+                      }`}
+                    >
+                      {formatMinutes(min)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Zone B: 4 Grade Timing Columns (224px) */}
+              <div className="relative flex-1 bg-slate-50/50">
+                {/* Horizontal guide lines */}
+                {timeTicks.map(({ min, isHour }) => (
+                  <div
+                    key={min}
+                    className={`pointer-events-none absolute left-0 right-0 border-t ${
+                      isHour ? 'border-slate-300/70' : 'border-slate-200/40 border-dashed'
+                    }`}
+                    style={{ top: (min - START_MIN) * pxPerMin }}
+                  />
+                ))}
+
+                <div className="absolute bottom-0 left-0 right-0 top-0 grid grid-cols-4 gap-1 px-1.5">
+                  {RULER_GROUPS.map((g) => {
+                    const sched = state.schedules[g.grade];
+                    const maxP = sched.maxPeriods[selectedDay] ?? 5;
+                    const lunchStart = parseTimeToMinutes(sched.lunch.start);
+                    const lunchEnd = parseTimeToMinutes(sched.lunch.end);
+                    const lunchHeight = (lunchEnd - lunchStart) * pxPerMin;
+
+                    return (
+                      <div key={g.label} className="relative">
+                        {/* Lunch band */}
+                        <div
+                          onMouseEnter={() =>
+                            setHoveredBand({
+                              startMin: lunchStart,
+                              endMin: lunchEnd,
+                              label: `${g.label} 점심 ${sched.lunch.start}~${sched.lunch.end}`,
+                            })
+                          }
+                          onMouseLeave={() => setHoveredBand(null)}
+                          className="absolute left-0 right-0 flex flex-col items-center justify-center rounded border border-dashed border-amber-400 bg-amber-100/90 px-0.5 text-center leading-tight text-amber-900"
+                          style={{
+                            top: (lunchStart - START_MIN) * pxPerMin + 1,
+                            height: Math.max(20, lunchHeight - 2),
+                          }}
+                          title={`${g.label} 점심시간 (${sched.lunch.start}~${sched.lunch.end})`}
+                        >
+                          <span className="text-[10px] font-extrabold leading-none">점심</span>
+                          <span className="mt-0.5 font-mono text-[8.5px] font-semibold leading-none tracking-tight text-amber-800">
+                            {sched.lunch.start}
+                          </span>
+                          {density === 'expanded' && (
+                            <span className="font-mono text-[8.5px] font-semibold leading-none tracking-tight text-amber-800">
+                              ~{sched.lunch.end}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Periods */}
+                        {Array.from({ length: maxP }, (_, i) => i + 1).map((p) => {
+                          const pt = sched.periods[p];
+                          if (!pt) return null;
+                          const s = parseTimeToMinutes(pt.start);
+                          const e = parseTimeToMinutes(pt.end);
+                          return (
+                            <div
+                              key={p}
+                              onMouseEnter={() =>
+                                setHoveredBand({
+                                  startMin: s,
+                                  endMin: e,
+                                  label: `${g.label} ${p}교시 ${pt.start}~${pt.end}`,
+                                })
+                              }
+                              onMouseLeave={() => setHoveredBand(null)}
+                              className={`absolute left-0 right-0 flex cursor-default flex-col items-center justify-center rounded border px-0.5 text-center transition-colors ${g.cellClass}`}
+                              style={{
+                                top: (s - START_MIN) * pxPerMin + 1,
+                                height: Math.max(18, (e - s) * pxPerMin - 2),
+                              }}
+                              title={`${g.label} ${p}교시 (${pt.start}~${pt.end})`}
+                            >
+                              <span className="text-[10.5px] font-extrabold leading-none">
+                                {p}교시
+                              </span>
+                              <span className="mt-0.5 font-mono text-[9px] font-semibold leading-none tracking-tight opacity-85">
+                                {pt.start}
+                              </span>
+                              {density === 'expanded' && (
+                                <span className="mt-0.5 font-mono text-[8.5px] font-medium leading-none opacity-75">
+                                  ~{pt.end}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-
-                      {/* Periods */}
-                      {Array.from({ length: maxP }, (_, i) => i + 1).map((p) => {
-                        const pt = sched.periods[p];
-                        if (!pt) return null;
-                        const s = parseTimeToMinutes(pt.start);
-                        const e = parseTimeToMinutes(pt.end);
-                        return (
-                          <div
-                            key={p}
-                            className={`absolute left-0 right-0 flex flex-col items-center justify-center rounded border text-[9px] leading-tight ${g.accent}`}
-                            style={{
-                              top: (s - START_MIN) * PX_PER_MIN,
-                              height: (e - s) * PX_PER_MIN,
-                            }}
-                            title={`${g.label} ${p}교시 (${pt.start}~${pt.end})`}
-                          >
-                            <span className="font-bold">{p}</span>
-                            <span className="font-mono text-[8px] opacity-80">{pt.start}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -418,16 +553,18 @@ export function TimelineView({
                       e.preventDefault();
                       handleDropToRoom(room.id, room.shortName);
                     }}
-                    className={`relative flex-1 min-w-[132px] border-r border-slate-200 transition-colors ${
+                    className={`relative flex-1 min-w-[128px] border-r border-slate-200 transition-colors ${
                       isOver ? 'bg-teal-50/70 ring-2 ring-inset ring-teal-400' : ''
                     }`}
                   >
                     {/* Horizontal guide lines */}
-                    {timeTicks.map((m) => (
+                    {timeTicks.map(({ min, isHour }) => (
                       <div
-                        key={m}
-                        className="pointer-events-none absolute left-0 right-0 border-t border-slate-100"
-                        style={{ top: (m - START_MIN) * PX_PER_MIN }}
+                        key={min}
+                        className={`pointer-events-none absolute left-0 right-0 border-t ${
+                          isHour ? 'border-slate-200/80' : 'border-slate-100 border-dashed'
+                        }`}
+                        style={{ top: (min - START_MIN) * pxPerMin }}
                       />
                     ))}
 
@@ -438,8 +575,8 @@ export function TimelineView({
                           key={ov.id}
                           className="hazard-stripe pointer-events-none absolute left-0 right-0 z-10 border-y-2 border-rose-500"
                           style={{
-                            top: (ov.startMin - START_MIN) * PX_PER_MIN,
-                            height: Math.max(14, (ov.endMin - ov.startMin) * PX_PER_MIN),
+                            top: (ov.startMin - START_MIN) * pxPerMin,
+                            height: Math.max(14, (ov.endMin - ov.startMin) * pxPerMin),
                           }}
                         >
                           <span className="float-right m-0.5 rounded bg-rose-600 px-1 py-0.2 text-[9px] font-bold text-white shadow-2xs">
@@ -469,10 +606,20 @@ export function TimelineView({
                             setDragLessonId(null);
                             setDragOverColId(null);
                           }}
-                          onMouseEnter={() => setHoverTeacherId(b.lesson.teacherId)}
-                          onMouseLeave={() => setHoverTeacherId(null)}
+                          onMouseEnter={() => {
+                            setHoverTeacherId(b.lesson.teacherId);
+                            setHoveredBand({
+                              startMin: b.startMin,
+                              endMin: b.endMin,
+                              label: `${b.lesson.classLabel} · ${b.startStr}~${b.endStr}`,
+                            });
+                          }}
+                          onMouseLeave={() => {
+                            setHoverTeacherId(null);
+                            setHoveredBand(null);
+                          }}
                           onClick={() => onEditLesson(b.lesson)}
-                          className={`group absolute z-10 overflow-hidden rounded-lg border px-1.5 py-1 text-left shadow-2xs transition hover:z-30 hover:shadow-md ${
+                          className={`group absolute z-10 flex flex-col justify-center overflow-hidden rounded-lg border px-1.5 py-0.5 text-left shadow-2xs transition hover:z-30 hover:shadow-md ${
                             hasError
                               ? 'border-rose-500 bg-rose-50 text-rose-950 ring-1 ring-rose-400'
                               : hasWarn
@@ -482,14 +629,14 @@ export function TimelineView({
                                   : 'border-orange-300 bg-orange-50 text-orange-950 hover:border-orange-500'
                           } ${dimmed ? 'opacity-40' : 'opacity-100'}`}
                           style={{
-                            top: (b.startMin - START_MIN) * PX_PER_MIN + 1,
-                            height: Math.max(24, (b.endMin - b.startMin) * PX_PER_MIN - 2),
+                            top: (b.startMin - START_MIN) * pxPerMin + 1,
+                            height: Math.max(24, (b.endMin - b.startMin) * pxPerMin - 2),
                             left: `calc(${leftPct}% + 2px)`,
                             width: `calc(${widthPct}% - 4px)`,
                           }}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="truncate text-xs font-extrabold">{b.lesson.classLabel}</span>
+                          <div className="flex w-full items-center justify-between gap-1 leading-tight">
+                            <span className="truncate text-[11.5px] font-extrabold">{b.lesson.classLabel}</span>
                             {hasError ? (
                               <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                             ) : hasWarn ? (
@@ -500,13 +647,13 @@ export function TimelineView({
                               </span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex items-center justify-between text-[10px] leading-tight">
+                          <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[10px] leading-tight">
                             <span className="truncate font-medium opacity-90">{teacher?.name ?? ''}</span>
-                            <span className="font-mono text-[9px] opacity-65">
+                            <span className="shrink-0 font-mono text-[9px] opacity-65">
                               {b.startStr}~{b.endStr}
                             </span>
                           </div>
-                          {b.lesson.note && (
+                          {density === 'expanded' && b.lesson.note && (
                             <div className="mt-0.5 truncate text-[9px] opacity-70">{b.lesson.note}</div>
                           )}
                         </button>
@@ -527,15 +674,17 @@ export function TimelineView({
                   e.preventDefault();
                   handleDropToRoom(null, '미배정');
                 }}
-                className={`relative flex-1 min-w-[132px] bg-slate-50/70 transition-colors ${
+                className={`relative flex-1 min-w-[128px] bg-slate-50/70 transition-colors ${
                   dragOverColId === '__unassigned' ? 'bg-amber-50 ring-2 ring-inset ring-amber-400' : ''
                 }`}
               >
-                {timeTicks.map((m) => (
+                {timeTicks.map(({ min, isHour }) => (
                   <div
-                    key={m}
-                    className="pointer-events-none absolute left-0 right-0 border-t border-slate-200/60"
-                    style={{ top: (m - START_MIN) * PX_PER_MIN }}
+                    key={min}
+                    className={`pointer-events-none absolute left-0 right-0 border-t ${
+                      isHour ? 'border-slate-200/80' : 'border-slate-200/40 border-dashed'
+                    }`}
+                    style={{ top: (min - START_MIN) * pxPerMin }}
                   />
                 ))}
 
@@ -555,28 +704,36 @@ export function TimelineView({
                         setDragLessonId(null);
                         setDragOverColId(null);
                       }}
+                      onMouseEnter={() =>
+                        setHoveredBand({
+                          startMin: b.startMin,
+                          endMin: b.endMin,
+                          label: `${b.lesson.classLabel} · ${b.startStr}~${b.endStr}`,
+                        })
+                      }
+                      onMouseLeave={() => setHoveredBand(null)}
                       onClick={() => onEditLesson(b.lesson)}
-                      className={`absolute z-10 overflow-hidden rounded-lg border px-1.5 py-1 text-left shadow-2xs transition hover:z-30 hover:shadow-md ${
+                      className={`absolute z-10 flex flex-col justify-center overflow-hidden rounded-lg border px-1.5 py-0.5 text-left shadow-2xs transition hover:z-30 hover:shadow-md ${
                         isClassroom
                           ? 'border-slate-300 bg-white text-slate-700'
                           : 'border-dashed border-amber-400 bg-amber-50 text-amber-950'
                       }`}
                       style={{
-                        top: (b.startMin - START_MIN) * PX_PER_MIN + 1,
-                        height: Math.max(24, (b.endMin - b.startMin) * PX_PER_MIN - 2),
+                        top: (b.startMin - START_MIN) * pxPerMin + 1,
+                        height: Math.max(24, (b.endMin - b.startMin) * pxPerMin - 2),
                         left: `calc(${leftPct}% + 2px)`,
                         width: `calc(${widthPct}% - 4px)`,
                       }}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-xs font-extrabold">{b.lesson.classLabel}</span>
+                      <div className="flex w-full items-center justify-between gap-1 leading-tight">
+                        <span className="truncate text-[11.5px] font-extrabold">{b.lesson.classLabel}</span>
                         <span className="rounded bg-white/80 px-1 text-[9px] font-bold">
                           {isClassroom ? '교실' : '미배정'}
                         </span>
                       </div>
-                      <div className="mt-0.5 flex items-center justify-between text-[10px]">
+                      <div className="mt-0.5 flex w-full items-center justify-between text-[10px] leading-tight">
                         <span className="truncate font-medium">{teacher?.name ?? ''}</span>
-                        <span className="font-mono text-[9px] opacity-65">{b.startStr}</span>
+                        <span className="shrink-0 font-mono text-[9px] opacity-65">{b.startStr}</span>
                       </div>
                     </button>
                   );

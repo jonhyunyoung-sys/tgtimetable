@@ -209,4 +209,23 @@ describe('Real-clock bell schedule conflict engine', () => {
     const s2 = applyAction(s1, { type: 'DELETE_LESSON', lessonId: '1' });
     expect(s2.lessons).toHaveLength(1);
   });
+
+  it('flags class_out_of_range when grade classCount is lowered and clears on PRUNE_EXCESS_CLASS_LESSONS', () => {
+    const s0 = makeEmptyState([
+      { id: '1', teacherId: 't-oh', day: '월', period: 1, grade: 5, classLabel: '5-8', subject: 'science', roomId: 'sci-1' },
+      { id: '2', teacherId: 't-oh', day: '화', period: 1, grade: 5, classLabel: '5-9', subject: 'science', roomId: 'sci-1' },
+      { id: '3', teacherId: 't-kim', day: '수', period: 5, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'field' },
+    ]);
+
+    const s1 = applyAction(s0, { type: 'SET_GRADE_CLASS_COUNT', grade: 5, classCount: 8 });
+    expect(s1.schedules[5].classCount).toBe(8);
+    const warnings = detectConflicts(s1).filter((c) => c.type === 'class_out_of_range');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].classLabel).toBe('5-9');
+    expect(warnings[0].severity).toBe('warning');
+
+    const s2 = applyAction(s1, { type: 'PRUNE_EXCESS_CLASS_LESSONS', grade: 5 });
+    expect(s2.lessons.map((l) => l.classLabel)).toEqual(['5-8', '4-스강']);
+    expect(detectConflicts(s2).filter((c) => c.type === 'class_out_of_range')).toHaveLength(0);
+  });
 });

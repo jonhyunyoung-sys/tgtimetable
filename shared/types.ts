@@ -81,7 +81,8 @@ export type ConflictType =
   | 'teacher_overlap'
   | 'class_overlap'
   | 'period_out_of_bounds'
-  | 'room_unassigned';
+  | 'room_unassigned'
+  | 'class_out_of_range';
 
 export type ConflictSeverity = 'error' | 'warning';
 
@@ -161,6 +162,8 @@ export type TimetableAction =
   | { type: 'UPSERT_ROOM'; room: SpecialRoom }
   | { type: 'DELETE_ROOM'; roomId: string }
   | { type: 'UPDATE_GRADE_SCHEDULE'; schedule: GradeSchedule }
+  | { type: 'SET_GRADE_CLASS_COUNT'; grade: GradeNumber; classCount: number }
+  | { type: 'PRUNE_EXCESS_CLASS_LESSONS'; grade: GradeNumber }
   | { type: 'UPDATE_TITLE'; title: string; year?: number }
   | { type: 'ADD_MEMO'; memo: MemoItem }
   | { type: 'TOGGLE_MEMO_RESOLVED'; memoId: string }
