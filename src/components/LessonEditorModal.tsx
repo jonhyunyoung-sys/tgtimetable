@@ -460,7 +460,7 @@ export function LessonEditorModal({
                       : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  교실(일반) · 충돌 없음
+                  교실(일반) · 상한 없음 (각 반 수업)
                 </button>
                 <button
                   type="button"

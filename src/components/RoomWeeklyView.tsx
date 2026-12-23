@@ -224,7 +224,12 @@ export function RoomWeeklyView({
     );
   };
 
-  const handleDropToRoomCell = (targetRoomId: string, targetDay: DayOfWeek, targetPeriod: number) => {
+  const classroomHours = useMemo(
+    () => state.lessons.filter((l) => l.roomId === 'classroom').length,
+    [state.lessons],
+  );
+
+  const handleDropToRoomCell = (targetRoomId: RoomId, targetDay: DayOfWeek, targetPeriod: number) => {
     setDragOverCell(null);
     if (!dragLesson) return;
     if (
@@ -236,7 +241,12 @@ export function RoomWeeklyView({
       return;
     }
     const tName = teacherMap.get(dragLesson.teacherId)?.name ?? '';
-    const rName = roomMap.get(targetRoomId)?.shortName ?? targetRoomId;
+    const rName =
+      targetRoomId === 'classroom'
+        ? '교실(일반)'
+        : targetRoomId === null
+          ? '미배정'
+          : (roomMap.get(targetRoomId)?.shortName ?? targetRoomId);
     onMoveLesson(
       { ...dragLesson, roomId: targetRoomId, day: targetDay, period: targetPeriod },
       `${tName} ${dragLesson.classLabel} → ${rName} (${targetDay} ${targetPeriod}교시)`,
@@ -577,43 +587,68 @@ export function RoomWeeklyView({
                           })}
                         </div>
 
-                        {/* Classroom (general) row when present */}
-                        {classroomLessons.length > 0 && (
-                          <div className="mt-1 flex items-start gap-1 rounded-md border border-slate-200 bg-slate-100/70 px-1 py-0.5">
-                            <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-slate-400" />
-                            <span className="w-[46px] shrink-0 truncate pt-0.5 text-[9.5px] font-bold text-slate-600">
-                              교실
-                            </span>
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              {classroomLessons.map((l) => {
-                                const t = teacherMap.get(l.teacherId);
-                                const iv = getLessonInterval(l, state.schedules);
-                                return (
-                                  <button
-                                    key={l.id}
-                                    type="button"
-                                    draggable
-                                    onDragStart={() => setDragLesson(l)}
-                                    onDragEnd={() => {
-                                      setDragLesson(null);
-                                      setDragOverCell(null);
-                                    }}
-                                    onClick={() => onEditLesson(l)}
-                                    className="flex w-full items-center justify-between gap-1 rounded bg-white px-1 py-0.5 text-left text-[10px] leading-tight text-slate-800 hover:bg-slate-50"
-                                  >
-                                    <span className="truncate font-extrabold">
-                                      {l.classLabel}
-                                      <span className="ml-1 font-normal opacity-75">{t?.name}</span>
-                                    </span>
-                                    <span className="shrink-0 font-mono text-[8.5px] opacity-60">
-                                      {iv.startStr}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
+                        {/* Classroom (general) row — ALWAYS shown, unlimited teachers */}
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setDragOverCell(`m:classroom:${d}:${p}`);
+                          }}
+                          onDragLeave={() =>
+                            setDragOverCell((cur) => (cur === `m:classroom:${d}:${p}` ? null : cur))
+                          }
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handleDropToRoomCell('classroom', d, p);
+                          }}
+                          className={`mt-1 flex items-start gap-1 rounded-md border px-1 py-0.5 transition ${
+                            dragOverCell === `m:classroom:${d}:${p}`
+                              ? 'border-slate-500 bg-slate-200/80 ring-1 ring-slate-400'
+                              : classroomLessons.length === 0
+                                ? 'border-dashed border-slate-200 bg-slate-50/40'
+                                : 'border-slate-300/80 bg-slate-100/70'
+                          }`}
+                        >
+                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-slate-400" title="교실(상한 없음)" />
+                          <span className="w-[46px] shrink-0 truncate pt-0.5 text-[9.5px] font-bold text-slate-600" title="각 반 교실 (배치 선생님 상한 없음)">
+                            교실∞
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            {classroomLessons.map((l) => {
+                              const t = teacherMap.get(l.teacherId);
+                              const iv = getLessonInterval(l, state.schedules);
+                              return (
+                                <button
+                                  key={l.id}
+                                  type="button"
+                                  draggable
+                                  onDragStart={() => setDragLesson(l)}
+                                  onDragEnd={() => {
+                                    setDragLesson(null);
+                                    setDragOverCell(null);
+                                  }}
+                                  onClick={() => onEditLesson(l)}
+                                  className="flex w-full items-center justify-between gap-1 rounded bg-white px-1 py-0.5 text-left text-[10px] leading-tight text-slate-800 hover:bg-slate-50"
+                                >
+                                  <span className="truncate font-extrabold">
+                                    {l.classLabel}
+                                    <span className="ml-1 font-normal opacity-75">{t?.name}</span>
+                                  </span>
+                                  <span className="shrink-0 font-mono text-[8.5px] opacity-60">
+                                    {iv.startStr}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => onAddAtRoomPeriod(d, p, 'classroom')}
+                              className="block w-full rounded px-1 py-0.5 text-left text-[9px] text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                              title="교실(각 반 수업) 추가 — 선생님 수 상한 없음"
+                            >
+                              + 교실 추가
+                            </button>
                           </div>
-                        )}
+                        </div>
 
                         {/* Unassigned section with individual clickable/draggable lesson chips */}
                         {filteredUnassigned.length > 0 && (
@@ -870,6 +905,136 @@ export function RoomWeeklyView({
               </div>
             );
           })}
+
+          {/* Classroom (general) unlimited card */}
+          <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xs">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-100/80 px-4 py-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-3 w-3 shrink-0 rounded-full bg-slate-500" />
+                <span className="truncate text-sm font-extrabold text-slate-900">
+                  교실 (각 반 교실)
+                </span>
+                <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200">
+                  배치 선생님 상한 없음 (∞)
+                </span>
+              </div>
+              <span className="shrink-0 font-mono text-xs font-bold text-slate-700">
+                주 {classroomHours}시간
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed border-collapse text-center">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+                    <th className="w-[78px] border-r border-slate-200 py-1.5">실제 시간</th>
+                    {DAYS.map((d) => (
+                      <th key={d} className="border-r border-slate-200 py-1.5 last:border-r-0">
+                        {d}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERIODS.map((p) => {
+                    const bands = getRowTimeBands(state.schedules, p);
+                    return (
+                      <tr key={p} className="border-b border-slate-100 last:border-b-0">
+                        <td className="border-r border-slate-200 bg-slate-50/70 px-1 py-1 text-center align-middle">
+                          {bands.length === 1 ? (
+                            <div className="leading-tight">
+                              <div className="font-mono text-[10px] font-extrabold text-slate-800">
+                                {bands[0].start}
+                              </div>
+                              <div className="font-mono text-[9px] text-slate-500">
+                                ~{bands[0].end}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-0.5 font-mono text-[8.5px] leading-tight text-slate-700">
+                              {bands.map((b) => (
+                                <div key={`${b.start}-${b.end}`} className="truncate">
+                                  <span className="font-sans font-bold text-indigo-700">{b.label}</span>{' '}
+                                  <span className="font-bold">{b.start}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        {DAYS.map((d) => {
+                          const key = `classroom:${d}:${p}`;
+                          const lessons = (classroomByDayPeriod.get(`${d}:${p}`) ?? []).filter(
+                            (l) => filter === 'all' || l.subject === filter,
+                          );
+                          const isOver = dragOverCell === `r:${key}`;
+                          return (
+                            <td
+                              key={d}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setDragOverCell(`r:${key}`);
+                              }}
+                              onDragLeave={() =>
+                                setDragOverCell((cur) => (cur === `r:${key}` ? null : cur))
+                              }
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                handleDropToRoomCell('classroom', d, p);
+                              }}
+                              className={`relative h-[58px] border-r border-slate-100 p-0.5 align-top last:border-r-0 ${
+                                isOver ? 'bg-slate-200/70 ring-2 ring-inset ring-slate-400' : ''
+                              }`}
+                            >
+                              <div className="flex h-full flex-col gap-0.5">
+                                {lessons.map((l) => {
+                                  const t = teacherMap.get(l.teacherId);
+                                  const iv = getLessonInterval(l, state.schedules);
+                                  return (
+                                    <button
+                                      key={l.id}
+                                      type="button"
+                                      draggable
+                                      onDragStart={() => setDragLesson(l)}
+                                      onDragEnd={() => {
+                                        setDragLesson(null);
+                                        setDragOverCell(null);
+                                      }}
+                                      onClick={() => onEditLesson(l)}
+                                      className={`flex w-full flex-col rounded border px-1 py-0.5 text-left transition hover:shadow-xs ${
+                                        l.subject === 'science'
+                                          ? 'border-teal-200 bg-teal-50/70 text-teal-950'
+                                          : 'border-orange-200 bg-orange-50/70 text-orange-950'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-0.5 leading-tight">
+                                        <span className="text-[10.5px] font-extrabold">{l.classLabel}</span>
+                                        <span className="font-mono text-[8px] opacity-65">{iv.startStr}</span>
+                                      </div>
+                                      <span className="truncate text-[9px] opacity-80">{t?.name ?? ''}</span>
+                                    </button>
+                                  );
+                                })}
+                                <button
+                                  type="button"
+                                  onClick={() => onAddAtRoomPeriod(d, p, 'classroom')}
+                                  className={`group flex items-center justify-center rounded text-slate-300 transition hover:bg-slate-100 hover:text-slate-600 ${
+                                    lessons.length === 0 ? 'flex-1' : 'py-0.5'
+                                  }`}
+                                  title={`교실 ${d} ${p}교시 추가 (상한 없음)`}
+                                >
+                                  <Plus className="h-3 w-3 opacity-0 transition group-hover:opacity-100" />
+                                </button>
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 

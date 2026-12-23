@@ -130,6 +130,57 @@ export function PrintSheet({ state }: PrintSheetProps) {
               </table>
             </div>
           ))}
+
+          {/* Classroom (general) weekly summary if present */}
+          {state.lessons.some((l) => l.roomId === 'classroom') && (
+            <div className="break-inside-avoid rounded border border-slate-400">
+              <div className="border-b border-slate-400 bg-slate-100 px-2 py-1 text-center text-xs font-bold">
+                교실(일반) · 각 반 교실 (배치 상한 없음)
+              </div>
+              <table className="w-full table-fixed border-collapse text-center text-[10px]">
+                <thead>
+                  <tr className="border-b border-slate-300 bg-slate-50">
+                    <th className="w-8 border-r border-slate-300 py-0.5">교시</th>
+                    {DAYS.map((d) => (
+                      <th key={d} className="border-r border-slate-300 py-0.5 last:border-r-0">{d}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERIODS.map((p) => (
+                    <tr key={p} className="border-b border-slate-200 last:border-b-0">
+                      <td className="border-r border-slate-300 py-1 font-bold">{p}</td>
+                      {DAYS.map((d) => {
+                        const slotLessons = state.lessons
+                          .filter((x) => x.roomId === 'classroom' && x.day === d && x.period === p)
+                          .sort(
+                            (a, b) =>
+                              getLessonInterval(a, state.schedules).startMin -
+                              getLessonInterval(b, state.schedules).startMin,
+                          );
+                        return (
+                          <td key={d} className="border-r border-slate-200 py-1 align-top last:border-r-0">
+                            {slotLessons.map((l) => {
+                              const iv = getLessonInterval(l, state.schedules);
+                              return (
+                                <div key={l.id} className="leading-tight">
+                                  <span className="font-bold">{l.classLabel}</span>{' '}
+                                  <span className="text-[8px] text-slate-600">
+                                    {teacherMap.get(l.teacherId)?.name}
+                                  </span>
+                                  <div className="text-[7.5px] text-slate-500">{iv.startStr}</div>
+                                </div>
+                              );
+                            })}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

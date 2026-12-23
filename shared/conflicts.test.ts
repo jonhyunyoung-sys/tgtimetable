@@ -117,30 +117,44 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(conflicts[0].severity).toBe('warning');
   });
 
-  it('respects 체육관 capacity 2: allows 2 overlapping classes, flags 3 overlapping classes', () => {
-    const two = makeEmptyState([
-      { id: '1', teacherId: 't-lee', day: '수', period: 2, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'gym-main' },
-      { id: '2', teacherId: 't-jung', day: '수', period: 2, grade: 6, classLabel: '6-6', subject: 'pe', roomId: 'gym-main' },
+  it('splits 체육관1·2 and 풋살장1·2 (1 class each = max 2 concurrent) and flags 2 in same slot', () => {
+    const splitOk = makeEmptyState([
+      { id: '1', teacherId: 't-lee', day: '수', period: 2, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'gym-2' },
+      { id: '2', teacherId: 't-jung', day: '수', period: 2, grade: 6, classLabel: '6-6', subject: 'pe', roomId: 'gym-1' },
+      { id: '3', teacherId: 't-han', day: '수', period: 2, grade: 4, classLabel: '4-8', subject: 'pe', roomId: 'futsal-1' },
+      { id: '4', teacherId: 't-kim', day: '수', period: 2, grade: 6, classLabel: '6-1', subject: 'pe', roomId: 'futsal-2' },
     ]);
-    expect(detectConflicts(two)).toHaveLength(0);
+    expect(detectConflicts(splitOk)).toHaveLength(0);
 
-    const three = makeEmptyState([
-      { id: '1', teacherId: 't-lee', day: '수', period: 2, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'gym-main' },
-      { id: '2', teacherId: 't-jung', day: '수', period: 2, grade: 6, classLabel: '6-6', subject: 'pe', roomId: 'gym-main' },
-      { id: '3', teacherId: 't-han', day: '수', period: 2, grade: 4, classLabel: '4-8', subject: 'pe', roomId: 'gym-main' },
+    const sameGym = makeEmptyState([
+      { id: '1', teacherId: 't-lee', day: '수', period: 2, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'gym-1' },
+      { id: '2', teacherId: 't-jung', day: '수', period: 2, grade: 6, classLabel: '6-6', subject: 'pe', roomId: 'gym-1' },
     ]);
-    const c = detectConflicts(three);
-    expect(c).toHaveLength(1);
-    expect(c[0].type).toBe('room_overflow');
-    expect(c[0].roomId).toBe('gym-main');
+    const gConf = detectConflicts(sameGym);
+    expect(gConf).toHaveLength(1);
+    expect(gConf[0].type).toBe('room_overflow');
+    expect(gConf[0].roomId).toBe('gym-1');
+
+    const sameFutsal = makeEmptyState([
+      { id: '1', teacherId: 't-han', day: '월', period: 1, grade: 4, classLabel: '4-1', subject: 'pe', roomId: 'futsal-1' },
+      { id: '2', teacherId: 't-kim', day: '월', period: 1, grade: 5, classLabel: '5-8', subject: 'pe', roomId: 'futsal-1' },
+    ]);
+    const fConf = detectConflicts(sameFutsal);
+    expect(fConf).toHaveLength(1);
+    expect(fConf[0].type).toBe('room_overflow');
+    expect(fConf[0].roomId).toBe('futsal-1');
   });
 
-  it('allows unlimited concurrent classes in 교실(일반)', () => {
+  it('allows unlimited concurrent teachers in 교실(일반)', () => {
     const state = makeEmptyState([
-      { id: '1', teacherId: 't-lee', day: '화', period: 1, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'classroom' },
-      { id: '2', teacherId: 't-jung', day: '화', period: 1, grade: 6, classLabel: '6-1', subject: 'pe', roomId: 'classroom' },
-      { id: '3', teacherId: 't-han', day: '화', period: 1, grade: 4, classLabel: '4-1', subject: 'pe', roomId: 'classroom' },
-      { id: '4', teacherId: 't-kim', day: '화', period: 1, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'classroom' },
+      { id: '1', teacherId: 't-ha', day: '화', period: 1, grade: 4, classLabel: '4-1', subject: 'science', roomId: 'classroom' },
+      { id: '2', teacherId: 't-oh', day: '화', period: 1, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'classroom' },
+      { id: '3', teacherId: 't-yoon', day: '화', period: 1, grade: 6, classLabel: '6-1', subject: 'science', roomId: 'classroom' },
+      { id: '4', teacherId: 't-hak', day: '화', period: 1, grade: 6, classLabel: '6-2', subject: 'science', roomId: 'classroom' },
+      { id: '5', teacherId: 't-lee', day: '화', period: 1, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'classroom' },
+      { id: '6', teacherId: 't-jung', day: '화', period: 1, grade: 6, classLabel: '6-3', subject: 'pe', roomId: 'classroom' },
+      { id: '7', teacherId: 't-han', day: '화', period: 1, grade: 4, classLabel: '4-2', subject: 'pe', roomId: 'classroom' },
+      { id: '8', teacherId: 't-kim', day: '화', period: 1, grade: 5, classLabel: '5-3', subject: 'pe', roomId: 'classroom' },
     ]);
     expect(detectConflicts(state)).toHaveLength(0);
   });
@@ -160,7 +174,7 @@ describe('Real-clock bell schedule conflict engine', () => {
       { id: '1', teacherId: 't-oh', day: '화', period: 1, grade: 5, classLabel: '5-2', subject: 'science', roomId: 'sci-1' },
       { id: '2', teacherId: 't-lee', day: '화', period: 1, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'gym-4f' },
       { id: '3', teacherId: 't-han', day: '목', period: 1, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'gym-2f' },
-      { id: '4', teacherId: 't-kim', day: '목', period: 1, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'futsal' },
+      { id: '4', teacherId: 't-kim', day: '목', period: 1, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'futsal-1' },
     ]);
     const c = detectConflicts(state);
     expect(c.filter((x) => x.type === 'class_overlap')).toHaveLength(1);
@@ -194,8 +208,10 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(real.rooms.map((r) => r.id)).toEqual([
       'sci-1',
       'sci-2',
-      'gym-main',
-      'futsal',
+      'gym-1',
+      'gym-2',
+      'futsal-1',
+      'futsal-2',
       'gym-4f',
       'gym-2f',
       'powercourt',
@@ -215,11 +231,11 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(haMorning.every((l) => l.roomId === 'classroom')).toBe(true);
     expect(haAfternoon).toHaveLength(8);
     expect(haAfternoon.every((l) => l.roomId === 'sci-2')).toBe(true);
-    // 정문기 all in gym-main
-    expect(real.lessons.filter((l) => l.teacherId === 't-jung').every((l) => l.roomId === 'gym-main')).toBe(true);
-    // 이동화 월~수1 futsal, 수2~금 gym-main
+    // 정문기 all in gym-1 (체육관1)
+    expect(real.lessons.filter((l) => l.teacherId === 't-jung').every((l) => l.roomId === 'gym-1')).toBe(true);
+    // 이동화 월~수1 futsal-1 (풋살장1), 수2~금 gym-2 (체육관2)
     const lee = real.lessons.filter((l) => l.teacherId === 't-lee');
-    expect(lee.every((l) => ((l.day === '월' || l.day === '화' || (l.day === '수' && l.period === 1)) ? l.roomId === 'futsal' : l.roomId === 'gym-main'))).toBe(true);
+    expect(lee.every((l) => ((l.day === '월' || l.day === '화' || (l.day === '수' && l.period === 1)) ? l.roomId === 'futsal-1' : l.roomId === 'gym-2'))).toBe(true);
     // 0 unassigned & 0 conflicts across the entire school
     expect(real.lessons.filter((l) => l.roomId === null)).toHaveLength(0);
     expect(detectConflicts(real)).toHaveLength(0);

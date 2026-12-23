@@ -88,9 +88,10 @@ export class TimetableRoom extends DurableObject<Env> {
         if (refRow.length > 0) {
           try {
             const parsedRef = JSON.parse(String(refRow[0].state_json)) as TimetableState;
-            const hasRealRooms = parsedRef.rooms.some((r) => r.id === 'gym-main')
-              && parsedRef.rooms.some((r) => r.id === 'futsal')
-              && parsedRef.rooms.some((r) => r.id === 'powercourt');
+            const hasRealRooms = parsedRef.rooms.some((r) => r.id === 'gym-1')
+              && parsedRef.rooms.some((r) => r.id === 'gym-2')
+              && parsedRef.rooms.some((r) => r.id === 'futsal-1')
+              && parsedRef.rooms.some((r) => r.id === 'futsal-2');
             const hasUnassigned = parsedRef.lessons.some((l) => l.roomId === null);
             if (hasUnassigned || !hasRealRooms) {
               const upgraded = build2026ReferenceSnapshotState();

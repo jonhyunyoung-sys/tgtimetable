@@ -31,22 +31,40 @@ export const DEFAULT_ROOMS: SpecialRoom[] = [
     color: '#0284C7',
   },
   {
-    id: 'gym-main',
-    name: '체육관',
-    shortName: '체육관',
+    id: 'gym-1',
+    name: '체육관1',
+    shortName: '체육관1',
     category: 'pe',
     floor: '강당',
-    capacity: 2,
+    capacity: 1,
     color: '#EA580C',
   },
   {
-    id: 'futsal',
-    name: '풋살장',
-    shortName: '풋살장',
+    id: 'gym-2',
+    name: '체육관2',
+    shortName: '체육관2',
+    category: 'pe',
+    floor: '강당',
+    capacity: 1,
+    color: '#F97316',
+  },
+  {
+    id: 'futsal-1',
+    name: '풋살장1',
+    shortName: '풋살장1',
     category: 'pe',
     floor: '야외',
     capacity: 1,
     color: '#16A34A',
+  },
+  {
+    id: 'futsal-2',
+    name: '풋살장2',
+    shortName: '풋살장2',
+    category: 'pe',
+    floor: '야외',
+    capacity: 1,
+    color: '#22C55E',
   },
   {
     id: 'gym-4f',
@@ -233,21 +251,21 @@ export function build2026Lessons(): Lesson[] {
       ['목', 3, '6-9', 'sci-1'], ['목', 4, '6-9', 'sci-1'],
       ['금', 1, '6-8', 'sci-1'], ['금', 2, '6-8', 'sci-1'], ['금', 3, '6-5', 'sci-1'], ['금', 4, '6-5', 'sci-1'],
     ]),
-    // 이동화: 2학기 실제 학급 + 월~수1 풋살장, 수2~금 체육관
+    // 이동화: 2학기 실제 학급 + 월~수1 풋살장1, 수2~금 체육관2
     ...expandTeacherLessons('t-lee', 'pe', [
-      ['월', 1, '5-1', 'futsal'], ['월', 2, '5-2', 'futsal'], ['월', 3, '5-5', 'futsal'], ['월', 4, '5-4', 'futsal'],
-      ['화', 1, '5-9', 'futsal'], ['화', 2, '5-6', 'futsal'], ['화', 3, '5-7', 'futsal'], ['화', 4, '5-8', 'futsal'],
-      ['수', 1, '5-3', 'futsal'], ['수', 2, '5-1', 'gym-main'], ['수', 3, '5-2', 'gym-main'], ['수', 4, '5-5', 'gym-main'],
-      ['목', 1, '5-4', 'gym-main'], ['목', 2, '5-8', 'gym-main'], ['목', 3, '5-6', 'gym-main'], ['목', 4, '5-7', 'gym-main'],
-      ['금', 3, '5-9', 'gym-main'], ['금', 4, '5-3', 'gym-main'],
+      ['월', 1, '5-1', 'futsal-1'], ['월', 2, '5-2', 'futsal-1'], ['월', 3, '5-5', 'futsal-1'], ['월', 4, '5-4', 'futsal-1'],
+      ['화', 1, '5-9', 'futsal-1'], ['화', 2, '5-6', 'futsal-1'], ['화', 3, '5-7', 'futsal-1'], ['화', 4, '5-8', 'futsal-1'],
+      ['수', 1, '5-3', 'futsal-1'], ['수', 2, '5-1', 'gym-2'], ['수', 3, '5-2', 'gym-2'], ['수', 4, '5-5', 'gym-2'],
+      ['목', 1, '5-4', 'gym-2'], ['목', 2, '5-8', 'gym-2'], ['목', 3, '5-6', 'gym-2'], ['목', 4, '5-7', 'gym-2'],
+      ['금', 3, '5-9', 'gym-2'], ['금', 4, '5-3', 'gym-2'],
     ]),
-    // 정문기: 2학기 실제 학급 + 체육관
+    // 정문기: 2학기 실제 학급 + 체육관1
     ...expandTeacherLessons('t-jung', 'pe', [
-      ['월', 1, '6-1', 'gym-main'], ['월', 2, '6-2', 'gym-main'], ['월', 3, '6-3', 'gym-main'], ['월', 4, '6-4', 'gym-main'],
-      ['화', 1, '6-5', 'gym-main'], ['화', 2, '6-6', 'gym-main'], ['화', 3, '6-7', 'gym-main'], ['화', 4, '6-8', 'gym-main'],
-      ['수', 1, '6-9', 'gym-main'], ['수', 2, '6-6', 'gym-main'], ['수', 3, '6-4', 'gym-main'], ['수', 4, '6-5', 'gym-main'],
-      ['목', 1, '6-9', 'gym-main'], ['목', 2, '6-3', 'gym-main'], ['목', 3, '6-2', 'gym-main'], ['목', 4, '6-1', 'gym-main'],
-      ['금', 3, '6-7', 'gym-main'], ['금', 4, '6-8', 'gym-main'],
+      ['월', 1, '6-1', 'gym-1'], ['월', 2, '6-2', 'gym-1'], ['월', 3, '6-3', 'gym-1'], ['월', 4, '6-4', 'gym-1'],
+      ['화', 1, '6-5', 'gym-1'], ['화', 2, '6-6', 'gym-1'], ['화', 3, '6-7', 'gym-1'], ['화', 4, '6-8', 'gym-1'],
+      ['수', 1, '6-9', 'gym-1'], ['수', 2, '6-6', 'gym-1'], ['수', 3, '6-4', 'gym-1'], ['수', 4, '6-5', 'gym-1'],
+      ['목', 1, '6-9', 'gym-1'], ['목', 2, '6-3', 'gym-1'], ['목', 3, '6-2', 'gym-1'], ['목', 4, '6-1', 'gym-1'],
+      ['금', 3, '6-7', 'gym-1'], ['금', 4, '6-8', 'gym-1'],
     ]),
     ...expandTeacherLessons('t-han', 'pe', [
       ['월', 1, '4-1'], ['월', 2, '4-2'], ['월', 3, '4-3'], ['월', 4, '3-1'],
@@ -372,11 +390,13 @@ export function autoAssignRooms(
 
         // Domain preferences matching actual school room priorities
         if (lesson.subject === 'pe') {
-          if (roomId === 'gym-4f') base += 8;
-          if (roomId === 'gym-2f') base += 6;
-          if (roomId === 'futsal') base += 5;
+          if (roomId === 'gym-4f') base += 9;
+          if (roomId === 'gym-2f') base += 7;
+          if (roomId === 'futsal-2') base += 6;
+          if (roomId === 'futsal-1') base += 5;
           if (roomId === 'powercourt') base += 4;
-          if (roomId === 'gym-main') base += 3;
+          if (roomId === 'gym-2') base += 3;
+          if (roomId === 'gym-1') base += 2;
         }
         if (lesson.subject === 'science') {
           // 과학실1 1순위: 윤원진·김옥주(학폭경감) / 과학실2 1순위: 오현영 / 과학실2 2순위(오후): 하윤진
@@ -437,7 +457,7 @@ export function create2026AssignedState(): TimetableState {
         authorName: '시스템',
         authorColor: '#EA580C',
         tag: '체육관',
-        text: '체육관은 1·2학기 실제 운영처럼 A/B면 동시 2반 수용 기준입니다. 우천 시에는 통합 주간표에서 교실(일반)로 전환해 사용하세요.',
+        text: '체육관1·2 및 풋살장1·2로 분리해 각 최대 2개 반까지 배치할 수 있습니다. 교실(일반)은 각 반에서 수업하므로 배치 선생님 수 상한이 없습니다.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },

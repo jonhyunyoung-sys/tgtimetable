@@ -147,6 +147,25 @@ export function PeriodBatchAssignModal({
     setAddingForRoomId(null);
   };
 
+  const handleAddNewLessonToClassroom = () => {
+    const freeTeacher =
+      state.teachers.find((t) => !occupiedTeacherIds.has(t.id)) ?? state.teachers[0];
+    if (!freeTeacher) return;
+    const defaultGrade: GradeNumber = freeTeacher.subject === 'science' ? 4 : 5;
+    const newLesson: Lesson = {
+      id: makeLessonId(),
+      teacherId: freeTeacher.id,
+      day,
+      period,
+      grade: defaultGrade,
+      classLabel: `${defaultGrade}-1`,
+      subject: freeTeacher.subject,
+      roomId: 'classroom',
+    };
+    setDraftLessons((prev) => [...prev, newLesson]);
+    setAddingForRoomId(null);
+  };
+
   const handleSubmit = () => {
     if (errorConflicts.length > 0) return;
     const assignedCount = draftLessons.filter(
@@ -447,6 +466,176 @@ export function PeriodBatchAssignModal({
               </div>
             );
           })}
+
+          {/* Classroom (general) unlimited section */}
+          {(() => {
+            const classroomLessons = draftLessons
+              .filter((l) => l.roomId === 'classroom')
+              .sort(
+                (a, b) =>
+                  getLessonInterval(a, state.schedules).startMin -
+                  getLessonInterval(b, state.schedules).startMin,
+              );
+            const showPicker = addingForRoomId === 'classroom';
+            return (
+              <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-100/80 px-3.5 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-3 w-3 shrink-0 rounded-full bg-slate-500" />
+                    <span className="text-sm font-extrabold text-slate-900">교실 (각 반 교실)</span>
+                    <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200">
+                      배치 선생님 상한 없음 (∞)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddingForRoomId((cur) => (cur === 'classroom' ? null : 'classroom'))
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-slate-500 hover:bg-slate-50"
+                  >
+                    <Plus className="h-3 w-3" /> 수업 추가
+                  </button>
+                </div>
+
+                <div className="space-y-2 p-3">
+                  {classroomLessons.length === 0 && !showPicker && (
+                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 py-2.5 text-center text-xs text-slate-400">
+                      교실 수업 없음 — 여러 선생님이 동시에 각 반 교실에서 수업할 수 있습니다.
+                    </div>
+                  )}
+
+                  {classroomLessons.map((lesson) => {
+                    const iv = getLessonInterval(lesson, state.schedules);
+                    const hasRowError = errorConflicts.some((c) => c.lessonIds.includes(lesson.id));
+                    const classOpts = getClassOptions(lesson.grade);
+
+                    return (
+                      <div
+                        key={lesson.id}
+                        className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
+                          hasRowError ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-slate-50/60'
+                        }`}
+                      >
+                        <select
+                          value={lesson.teacherId}
+                          onChange={(e) => {
+                            const t = teacherMap.get(e.target.value);
+                            handleUpdateDraft(lesson.id, {
+                              teacherId: e.target.value,
+                              subject: t?.subject ?? lesson.subject,
+                            });
+                          }}
+                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                        >
+                          {state.teachers.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({t.subject === 'science' ? '과' : '체'})
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={lesson.grade}
+                          onChange={(e) => {
+                            const g = Number(e.target.value) as GradeNumber;
+                            handleUpdateDraft(lesson.id, {
+                              grade: g,
+                              classLabel: lesson.classLabel.startsWith(`${g}-`) ? lesson.classLabel : `${g}-1`,
+                            });
+                          }}
+                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                        >
+                          {GRADES.map((g) => (
+                            <option key={g} value={g}>{g}학년</option>
+                          ))}
+                        </select>
+                        <select
+                          value={classOpts.includes(lesson.classLabel) ? lesson.classLabel : '__custom'}
+                          onChange={(e) => {
+                            if (e.target.value !== '__custom') {
+                              handleUpdateDraft(lesson.id, { classLabel: e.target.value });
+                            }
+                          }}
+                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+                        >
+                          {classOpts.map((c) => (
+                            <option key={c} value={c}>{c}반</option>
+                          ))}
+                          {!classOpts.includes(lesson.classLabel) && (
+                            <option value="__custom">{lesson.classLabel}</option>
+                          )}
+                        </select>
+                        <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                          {iv.startStr}~{iv.endStr}
+                        </span>
+                        <div className="ml-auto flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleUnassignLesson(lesson.id)}
+                            className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-800"
+                          >
+                            미배정으로
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLesson(lesson.id)}
+                            className="rounded p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {showPicker && (
+                    <div className="rounded-lg border border-slate-300 bg-slate-50 p-2.5 space-y-2">
+                      {unassignedDraft.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[11px] font-bold text-slate-700">
+                            미배정 수업 교실로 가져오기
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {unassignedDraft.map((u) => {
+                              const iv = getLessonInterval(u, state.schedules);
+                              return (
+                                <button
+                                  key={u.id}
+                                  type="button"
+                                  onClick={() => {
+                                    handleAssignUnassignedToRoom(u.id, 'classroom');
+                                    setAddingForRoomId(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+                                >
+                                  <span>{u.classLabel}</span>
+                                  <span className="font-normal text-slate-500">
+                                    {teacherMap.get(u.teacherId)?.name} · {iv.startStr}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-slate-600">
+                          또는 교실 수업 바로 추가 (상한 없음)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleAddNewLessonToClassroom}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                        >
+                          <Plus className="h-3 w-3" /> 새 교실 수업 넣기
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Unassigned summary section */}
           {unassignedDraft.length > 0 && (
