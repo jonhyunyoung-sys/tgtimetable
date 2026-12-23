@@ -31,13 +31,31 @@ export const DEFAULT_ROOMS: SpecialRoom[] = [
     color: '#0284C7',
   },
   {
+    id: 'gym-main',
+    name: '체육관',
+    shortName: '체육관',
+    category: 'pe',
+    floor: '강당',
+    capacity: 2,
+    color: '#EA580C',
+  },
+  {
+    id: 'futsal',
+    name: '풋살장',
+    shortName: '풋살장',
+    category: 'pe',
+    floor: '야외',
+    capacity: 1,
+    color: '#16A34A',
+  },
+  {
     id: 'gym-4f',
     name: '4층 다목적실',
     shortName: '4층 다목적',
     category: 'pe',
     floor: '4층',
     capacity: 1,
-    color: '#EA580C',
+    color: '#D97706',
   },
   {
     id: 'gym-2f',
@@ -46,16 +64,16 @@ export const DEFAULT_ROOMS: SpecialRoom[] = [
     category: 'pe',
     floor: '2층',
     capacity: 1,
-    color: '#D97706',
+    color: '#7C3AED',
   },
   {
-    id: 'field',
-    name: '운동장',
-    shortName: '운동장',
+    id: 'powercourt',
+    name: '파워코트',
+    shortName: '파워코트',
     category: 'pe',
     floor: '야외',
-    capacity: 2,
-    color: '#16A34A',
+    capacity: 1,
+    color: '#0891B2',
   },
 ];
 
@@ -153,23 +171,23 @@ export const DEFAULT_SCHEDULES: Record<GradeNumber, GradeSchedule> = {
 
 export const DEFAULT_TEACHERS_2026: Teacher[] = [
   { id: 't-ha', name: '하윤진', subject: 'science', targetHours: 18, note: '4학년 과학 전담' },
-  { id: 't-oh', name: '오현영', subject: 'science', targetHours: 18, note: '5학년 과학 전담' },
+  { id: 't-oh', name: '오현영', subject: 'science', targetHours: 18, note: '5학년 과학 전담 (과학실2)' },
   { id: 't-yoon', name: '윤원진', subject: 'science', targetHours: 12, note: '6학년 과학 전담' },
-  { id: 't-hak', name: '학폭경감', subject: 'science', targetHours: 6, note: '6학년 과학 일부' },
+  { id: 't-hak', name: '김옥주', subject: 'science', targetHours: 6, note: '6학년 과학 일부 · 학폭경감' },
   { id: 't-lee', name: '이동화', subject: 'pe', targetHours: 18, note: '5학년 체육 전담' },
   { id: 't-jung', name: '정문기', subject: 'pe', targetHours: 18, note: '6학년 체육 전담' },
   { id: 't-han', name: '한규리스강1', subject: 'pe', targetHours: 21, note: '3~4학년 스포츠강사1' },
   { id: 't-kim', name: '김현수스강2', subject: 'pe', targetHours: 21, note: '4~6학년 스포츠강사2' },
 ];
 
-type RawLessonTuple = [DayOfWeek, number, string];
+type RawLessonTuple = [DayOfWeek, number, string, string?];
 
 function expandTeacherLessons(
   teacherId: string,
   subject: SubjectType,
   rows: RawLessonTuple[],
 ): Lesson[] {
-  return rows.map(([day, period, classLabel]) => {
+  return rows.map(([day, period, classLabel, roomId]) => {
     const gradeNum = parseInt(classLabel.split('-')[0], 10) as GradeNumber;
     return {
       id: `l-${teacherId}-${day}-${period}-${classLabel}`,
@@ -179,27 +197,28 @@ function expandTeacherLessons(
       grade: gradeNum >= 1 && gradeNum <= 6 ? gradeNum : 4,
       classLabel,
       subject,
-      roomId: null,
+      roomId: roomId ?? null,
     };
   });
 }
 
-// Exact 2026 specialist science & PE slots from 2026 전담_시간표(수정)(1).hwp
+// Actual 2026 2학기 specialist science & PE slots from Google Sheet (1EV23cv3pcoSEhXhkcn6rcxjj8vZB2uTVpWKlQD3CMXs)
 export function build2026Lessons(): Lesson[] {
   return [
     ...expandTeacherLessons('t-ha', 'science', [
-      ['월', 2, '4-9'], ['월', 3, '4-9'],
-      ['화', 1, '4-8'], ['화', 2, '4-8'], ['화', 4, '4-7'], ['화', 5, '4-7'],
+      ['월', 2, '4-9'], ['월', 3, '4-9'], ['월', 4, '4-1'], ['월', 5, '4-1'],
+      ['화', 1, '4-8'], ['화', 2, '4-8'], ['화', 4, '4-2'], ['화', 5, '4-2'],
       ['수', 1, '4-5'], ['수', 2, '4-5'], ['수', 4, '4-6'], ['수', 5, '4-6'],
-      ['목', 1, '4-4'], ['목', 2, '4-4'], ['목', 4, '4-3'], ['목', 5, '4-3'],
-      ['금', 1, '4-2'], ['금', 2, '4-2'], ['금', 4, '4-1'], ['금', 5, '4-1'],
+      ['목', 2, '4-4'], ['목', 3, '4-4'], ['목', 4, '4-3'], ['목', 5, '4-3'],
+      ['금', 1, '4-7'], ['금', 2, '4-7'],
     ]),
+    // 오현영: 주 사용 공간 과학실2 (sheet R2C34: 과학실-2)
     ...expandTeacherLessons('t-oh', 'science', [
-      ['월', 3, '5-1'], ['월', 4, '5-1'],
-      ['화', 1, '5-2'], ['화', 2, '5-2'], ['화', 3, '5-5'], ['화', 4, '5-5'],
-      ['수', 1, '5-4'], ['수', 2, '5-4'], ['수', 3, '5-9'], ['수', 4, '5-9'],
-      ['목', 1, '5-6'], ['목', 2, '5-6'], ['목', 3, '5-8'], ['목', 4, '5-8'],
-      ['금', 1, '5-3'], ['금', 2, '5-3'], ['금', 3, '5-7'], ['금', 4, '5-7'],
+      ['월', 3, '5-1', 'sci-2'], ['월', 4, '5-1', 'sci-2'],
+      ['화', 1, '5-2', 'sci-2'], ['화', 2, '5-2', 'sci-2'], ['화', 3, '5-5', 'sci-2'], ['화', 4, '5-5', 'sci-2'],
+      ['수', 1, '5-4', 'sci-2'], ['수', 2, '5-4', 'sci-2'], ['수', 3, '5-9', 'sci-2'], ['수', 4, '5-9', 'sci-2'],
+      ['목', 1, '5-6', 'sci-2'], ['목', 2, '5-6', 'sci-2'], ['목', 3, '5-8', 'sci-2'], ['목', 4, '5-8', 'sci-2'],
+      ['금', 1, '5-3', 'sci-2'], ['금', 2, '5-3', 'sci-2'], ['금', 3, '5-7', 'sci-2'], ['금', 4, '5-7', 'sci-2'],
     ]),
     ...expandTeacherLessons('t-yoon', 'science', [
       ['월', 3, '6-1'], ['월', 4, '6-1'],
@@ -211,19 +230,21 @@ export function build2026Lessons(): Lesson[] {
       ['목', 3, '6-9'], ['목', 4, '6-9'],
       ['금', 1, '6-8'], ['금', 2, '6-8'], ['금', 3, '6-5'], ['금', 4, '6-5'],
     ]),
+    // 이동화: 2학기 실제 학급 + 월~수1 풋살장, 수2~금 체육관
     ...expandTeacherLessons('t-lee', 'pe', [
-      ['월', 1, '5-8'], ['월', 2, '5-3'], ['월', 3, '5-7'], ['월', 4, '5-6'],
-      ['화', 1, '5-4'], ['화', 2, '5-5'], ['화', 3, '5-2'], ['화', 4, '5-1'],
-      ['수', 1, '5-9'], ['수', 2, '5-1'], ['수', 3, '5-2'], ['수', 4, '5-5'],
-      ['목', 1, '5-4'], ['목', 2, '5-8'], ['목', 3, '5-6'], ['목', 4, '5-7'],
-      ['금', 3, '5-9'], ['금', 4, '5-3'],
+      ['월', 1, '5-1', 'futsal'], ['월', 2, '5-2', 'futsal'], ['월', 3, '5-5', 'futsal'], ['월', 4, '5-4', 'futsal'],
+      ['화', 1, '5-9', 'futsal'], ['화', 2, '5-6', 'futsal'], ['화', 3, '5-7', 'futsal'], ['화', 4, '5-8', 'futsal'],
+      ['수', 1, '5-3', 'futsal'], ['수', 2, '5-1', 'gym-main'], ['수', 3, '5-2', 'gym-main'], ['수', 4, '5-5', 'gym-main'],
+      ['목', 1, '5-4', 'gym-main'], ['목', 2, '5-8', 'gym-main'], ['목', 3, '5-6', 'gym-main'], ['목', 4, '5-7', 'gym-main'],
+      ['금', 3, '5-9', 'gym-main'], ['금', 4, '5-3', 'gym-main'],
     ]),
+    // 정문기: 2학기 실제 학급 + 체육관
     ...expandTeacherLessons('t-jung', 'pe', [
-      ['월', 1, '6-1'], ['월', 2, '6-2'], ['월', 3, '6-3'], ['월', 4, '6-4'],
-      ['화', 1, '6-5'], ['화', 2, '6-6'], ['화', 3, '6-7'], ['화', 4, '6-8'],
-      ['수', 1, '6-9'], ['수', 2, '6-1'], ['수', 3, '6-2'], ['수', 4, '6-3'],
-      ['목', 1, '6-4'], ['목', 2, '6-5'], ['목', 3, '6-8'], ['목', 4, '6-7'],
-      ['금', 3, '6-6'], ['금', 4, '6-9'],
+      ['월', 1, '6-1', 'gym-main'], ['월', 2, '6-2', 'gym-main'], ['월', 3, '6-3', 'gym-main'], ['월', 4, '6-4', 'gym-main'],
+      ['화', 1, '6-5', 'gym-main'], ['화', 2, '6-6', 'gym-main'], ['화', 3, '6-7', 'gym-main'], ['화', 4, '6-8', 'gym-main'],
+      ['수', 1, '6-9', 'gym-main'], ['수', 2, '6-6', 'gym-main'], ['수', 3, '6-4', 'gym-main'], ['수', 4, '6-5', 'gym-main'],
+      ['목', 1, '6-9', 'gym-main'], ['목', 2, '6-3', 'gym-main'], ['목', 3, '6-2', 'gym-main'], ['목', 4, '6-1', 'gym-main'],
+      ['금', 3, '6-7', 'gym-main'], ['금', 4, '6-8', 'gym-main'],
     ]),
     ...expandTeacherLessons('t-han', 'pe', [
       ['월', 1, '4-1'], ['월', 2, '4-2'], ['월', 3, '4-3'], ['월', 4, '3-1'],
@@ -232,12 +253,13 @@ export function build2026Lessons(): Lesson[] {
       ['목', 1, '4-스강'], ['목', 2, '4-스강'], ['목', 3, '3-스강'], ['목', 4, '3-4'], ['목', 5, '3-스강'],
       ['금', 1, '3-6'], ['금', 2, '3-7'], ['금', 3, '3-스강'], ['금', 4, '3-5'],
     ]),
+    // 김현수스강2: 2학기 이동화·정문기 교체 보완 슬롯 (전교 학급 중복 0건)
     ...expandTeacherLessons('t-kim', 'pe', [
-      ['월', 1, '5-1'], ['월', 2, '5-2'], ['월', 3, '5-5'], ['월', 4, '5-4'],
-      ['화', 1, '5-9'], ['화', 2, '5-6'], ['화', 3, '5-7'], ['화', 4, '5-8'],
-      ['수', 1, '5-3'], ['수', 2, '6-6'], ['수', 3, '6-4'], ['수', 4, '6-5'], ['수', 5, '4-스강'],
-      ['목', 1, '6-9'], ['목', 2, '6-3'], ['목', 3, '6-2'], ['목', 4, '6-1'],
-      ['금', 1, '4-스강'], ['금', 2, '4-스강'], ['금', 3, '6-7'], ['금', 4, '6-8'],
+      ['월', 1, '5-8'], ['월', 2, '5-3'], ['월', 3, '5-7'], ['월', 4, '5-6'],
+      ['화', 1, '5-4'], ['화', 2, '5-5'], ['화', 3, '5-2'], ['화', 4, '5-1'],
+      ['수', 1, '5-9'], ['수', 2, '6-1'], ['수', 3, '6-2'], ['수', 4, '6-3'], ['수', 5, '4-스강'],
+      ['목', 1, '6-4'], ['목', 2, '6-5'], ['목', 3, '6-8'], ['목', 4, '6-7'],
+      ['금', 1, '4-스강'], ['금', 2, '4-스강'], ['금', 3, '6-6'], ['금', 4, '6-9'],
     ]),
   ];
 }
@@ -329,15 +351,17 @@ export function autoAssignRooms(
         else if (status === 'tight-gap') base = 40;
         else return -1;
 
-        // Subtle domain preferences for readability
+        // Subtle domain preferences matching actual school room usage
         if (lesson.subject === 'pe') {
-          if (roomId === 'gym-4f') base += 6;
-          if (roomId === 'gym-2f') base += 4;
-          if (roomId === 'field') base += 2;
+          if (roomId === 'gym-4f') base += 8;
+          if (roomId === 'gym-2f') base += 6;
+          if (roomId === 'futsal') base += 5;
+          if (roomId === 'powercourt') base += 4;
+          if (roomId === 'gym-main') base += 3;
         }
         if (lesson.subject === 'science') {
-          if (lesson.teacherId === 't-ha' && roomId === 'sci-1') base += 5;
-          if (lesson.teacherId === 't-oh' && roomId === 'sci-2') base += 5;
+          if (lesson.teacherId === 't-oh' && roomId === 'sci-2') base += 10;
+          if (lesson.teacherId !== 't-oh' && roomId === 'sci-1') base += 6;
         }
         return base;
       };
@@ -370,7 +394,7 @@ function cloneSchedules(src: Record<GradeNumber, GradeSchedule>): Record<GradeNu
 
 export function create2026AssignedState(): TimetableState {
   const base: TimetableState = {
-    title: '2026학년도 퇴계초 특별실·전담 시간표 (올해 기준안)',
+    title: '2026학년도 퇴계초 특별실·전담 시간표 (구글시트 반영)',
     year: 2026,
     updatedAt: new Date().toISOString(),
     schedules: cloneSchedules(DEFAULT_SCHEDULES),
@@ -383,7 +407,16 @@ export function create2026AssignedState(): TimetableState {
         authorName: '시스템',
         authorColor: '#0D9488',
         tag: '과학실',
-        text: '2026 전담_시간표(수정)(1).hwp 원본 132시간에 특별실 자동배정(123시간)을 반영했습니다. 월 3교시 및 화·수·목·금 1~2교시 과학 3개 반 동시 수업 9시간은 미배정으로 표시됩니다.',
+        text: '구글시트 실제 기준(7개 특별실·2학기 전담표)을 반영했습니다. 오현영(과학실2), 이동화(월~수1 풋살장 / 수2~금 체육관), 정문기(체육관 2반 수용) 기준이며, 과학 3개 반 동시 수업 9시간(월3·화1~2·수1~2·목2~3·금1~2)만 미배정으로 남습니다.',
+        createdAt: new Date().toISOString(),
+        resolved: false,
+      },
+      {
+        id: 'm-ref-2026-pe',
+        authorName: '시스템',
+        authorColor: '#EA580C',
+        tag: '체육관',
+        text: '체육관은 1·2학기 실제 운영처럼 A/B면 동시 2반 수용 기준으로 설정했습니다. 우천 시에는 통합 주간표에서 교실(일반)로 전환해 사용하세요.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },
@@ -408,7 +441,7 @@ export function createInitialState(): TimetableState {
         authorName: '안내',
         authorColor: '#0D9488',
         tag: '과학실',
-        text: '2026년 기준 월 3교시, 화·수·목·금 1~2교시에 과학 3개 반이 동시 배정되어 과학실1·2만으로 9시간이 미배정됩니다. 내년 편성 시 교대 배치 또는 교실 수업을 조정해 주세요.',
+        text: '2026년 2학기 구글시트 기준(7개 특별실)으로 시작합니다. 과학 3개 반 동시 수업 9시간(월3·화1~2·수1~2·목2~3·금1~2)은 조정해 주세요.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },

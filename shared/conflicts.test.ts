@@ -5,6 +5,7 @@ import {
   DEFAULT_SCHEDULES,
   DEFAULT_TEACHERS_2026,
   build2026Lessons,
+  create2026AssignedState,
   createInitialState,
 } from './seed2026.ts';
 import { applyAction } from './reducer.ts';
@@ -115,22 +116,22 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(conflicts[0].severity).toBe('warning');
   });
 
-  it('respects 운동장 capacity 2: allows 2 overlapping classes, flags 3 overlapping classes', () => {
+  it('respects 체육관 capacity 2: allows 2 overlapping classes, flags 3 overlapping classes', () => {
     const two = makeEmptyState([
-      { id: '1', teacherId: 't-lee', day: '월', period: 1, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'field' },
-      { id: '2', teacherId: 't-jung', day: '월', period: 1, grade: 6, classLabel: '6-1', subject: 'pe', roomId: 'field' },
+      { id: '1', teacherId: 't-lee', day: '수', period: 2, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'gym-main' },
+      { id: '2', teacherId: 't-jung', day: '수', period: 2, grade: 6, classLabel: '6-6', subject: 'pe', roomId: 'gym-main' },
     ]);
     expect(detectConflicts(two)).toHaveLength(0);
 
     const three = makeEmptyState([
-      { id: '1', teacherId: 't-lee', day: '월', period: 1, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'field' },
-      { id: '2', teacherId: 't-jung', day: '월', period: 1, grade: 6, classLabel: '6-1', subject: 'pe', roomId: 'field' },
-      { id: '3', teacherId: 't-han', day: '월', period: 1, grade: 4, classLabel: '4-1', subject: 'pe', roomId: 'field' },
+      { id: '1', teacherId: 't-lee', day: '수', period: 2, grade: 5, classLabel: '5-1', subject: 'pe', roomId: 'gym-main' },
+      { id: '2', teacherId: 't-jung', day: '수', period: 2, grade: 6, classLabel: '6-6', subject: 'pe', roomId: 'gym-main' },
+      { id: '3', teacherId: 't-han', day: '수', period: 2, grade: 4, classLabel: '4-8', subject: 'pe', roomId: 'gym-main' },
     ]);
     const c = detectConflicts(three);
     expect(c).toHaveLength(1);
     expect(c[0].type).toBe('room_overflow');
-    expect(c[0].roomId).toBe('field');
+    expect(c[0].roomId).toBe('gym-main');
   });
 
   it('allows unlimited concurrent classes in 교실(일반)', () => {
@@ -158,7 +159,7 @@ describe('Real-clock bell schedule conflict engine', () => {
       { id: '1', teacherId: 't-oh', day: '화', period: 1, grade: 5, classLabel: '5-2', subject: 'science', roomId: 'sci-1' },
       { id: '2', teacherId: 't-lee', day: '화', period: 1, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'gym-4f' },
       { id: '3', teacherId: 't-han', day: '목', period: 1, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'gym-2f' },
-      { id: '4', teacherId: 't-kim', day: '목', period: 1, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'field' },
+      { id: '4', teacherId: 't-kim', day: '목', period: 1, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'futsal' },
     ]);
     const c = detectConflicts(state);
     expect(c.filter((x) => x.type === 'class_overlap')).toHaveLength(1);
@@ -184,11 +185,38 @@ describe('Real-clock bell schedule conflict engine', () => {
   it('autoAssignRooms assigns without introducing room_overflow errors', () => {
     const initial = createInitialState();
     const conflicts = detectConflicts(initial);
-    const overflows = conflicts.filter((c) => c.type === 'room_overflow');
-    expect(overflows).toHaveLength(0);
+    const errors = conflicts.filter((c) => c.severity === 'error');
+    expect(errors).toHaveLength(0);
     // Unassigned science lessons should exist where 3 science classes run simultaneously
     const unassigned = conflicts.filter((c) => c.type === 'room_unassigned');
-    expect(unassigned.length).toBeGreaterThan(0);
+    expect(unassigned).toHaveLength(9);
+  });
+
+  it('matches actual Google Sheet 2026 2학기 room definitions and assignments with 0 errors', () => {
+    const real = create2026AssignedState();
+    expect(real.rooms.map((r) => r.id)).toEqual([
+      'sci-1',
+      'sci-2',
+      'gym-main',
+      'futsal',
+      'gym-4f',
+      'gym-2f',
+      'powercourt',
+    ]);
+    expect(real.lessons).toHaveLength(132);
+    expect(real.teachers.find((t) => t.id === 't-hak')?.name).toBe('김옥주');
+
+    // 오현영 all in sci-2
+    expect(real.lessons.filter((l) => l.teacherId === 't-oh').every((l) => l.roomId === 'sci-2')).toBe(true);
+    // 정문기 all in gym-main
+    expect(real.lessons.filter((l) => l.teacherId === 't-jung').every((l) => l.roomId === 'gym-main')).toBe(true);
+    // 이동화 월~수1 futsal, 수2~금 gym-main
+    const lee = real.lessons.filter((l) => l.teacherId === 't-lee');
+    expect(lee.every((l) => ((l.day === '월' || l.day === '화' || (l.day === '수' && l.period === 1)) ? l.roomId === 'futsal' : l.roomId === 'gym-main'))).toBe(true);
+    // 0 unassigned PE lessons
+    expect(real.lessons.filter((l) => l.subject === 'pe' && l.roomId === null)).toHaveLength(0);
+    // 0 error conflicts across the entire school
+    expect(detectConflicts(real).filter((c) => c.severity === 'error')).toHaveLength(0);
   });
 
   it('reducer supports swap and delete cleanly', () => {
@@ -214,7 +242,7 @@ describe('Real-clock bell schedule conflict engine', () => {
     const s0 = makeEmptyState([
       { id: '1', teacherId: 't-oh', day: '월', period: 1, grade: 5, classLabel: '5-8', subject: 'science', roomId: 'sci-1' },
       { id: '2', teacherId: 't-oh', day: '화', period: 1, grade: 5, classLabel: '5-9', subject: 'science', roomId: 'sci-1' },
-      { id: '3', teacherId: 't-kim', day: '수', period: 5, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'field' },
+      { id: '3', teacherId: 't-kim', day: '수', period: 5, grade: 4, classLabel: '4-스강', subject: 'pe', roomId: 'powercourt' },
     ]);
 
     const s1 = applyAction(s0, { type: 'SET_GRADE_CLASS_COUNT', grade: 5, classCount: 8 });
@@ -236,7 +264,7 @@ describe('Real-clock bell schedule conflict engine', () => {
       { id: 'r2', teacherId: 't-oh', day: '월', period: 1, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'sci-2' },
       { id: 'r3', teacherId: 't-lee', day: '월', period: 1, grade: 5, classLabel: '5-2', subject: 'pe', roomId: 'gym-4f' },
       { id: 'r4', teacherId: 't-jung', day: '월', period: 1, grade: 6, classLabel: '6-1', subject: 'pe', roomId: 'gym-2f' },
-      { id: 'r5', teacherId: 't-han', day: '월', period: 1, grade: 3, classLabel: '3-1', subject: 'pe', roomId: 'field' },
+      { id: 'r5', teacherId: 't-han', day: '월', period: 1, grade: 3, classLabel: '3-1', subject: 'pe', roomId: 'powercourt' },
     ];
     expect(validatePeriodBatch(base, fullPeriod, []).filter((c) => c.severity === 'error')).toHaveLength(0);
 

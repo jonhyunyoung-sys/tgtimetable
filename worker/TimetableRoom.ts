@@ -73,7 +73,7 @@ export class TimetableRoom extends DurableObject<Env> {
           `INSERT INTO snapshots (id, name, actor_name, created_at, lesson_count, conflict_count, state_json)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
           'snap-2026-ref',
-          '2026 작년 기준안 (참고용)',
+          '2026 실제 기준안 (구글시트 반영)',
           '시스템',
           new Date().toISOString(),
           refState.lessons.length,
@@ -81,20 +81,24 @@ export class TimetableRoom extends DurableObject<Env> {
           JSON.stringify(refState),
         );
       } else {
-        // Upgrade legacy snap-2026-ref if all its lessons are still unassigned (roomId === null)
+        // Upgrade legacy snap-2026-ref if missing real Google Sheet rooms (gym-main/futsal/powercourt) or all lessons null
         const refRow = this.sql
           .exec(`SELECT state_json FROM snapshots WHERE id = 'snap-2026-ref'`)
           .toArray();
         if (refRow.length > 0) {
           try {
             const parsedRef = JSON.parse(String(refRow[0].state_json)) as TimetableState;
+            const hasRealRooms = parsedRef.rooms.some((r) => r.id === 'gym-main')
+              && parsedRef.rooms.some((r) => r.id === 'futsal')
+              && parsedRef.rooms.some((r) => r.id === 'powercourt');
             const allNull =
               parsedRef.lessons.length > 0 && parsedRef.lessons.every((l) => l.roomId === null);
-            if (allNull) {
+            if (allNull || !hasRealRooms) {
               const upgraded = build2026ReferenceSnapshotState();
               const upgradedConflicts = detectConflicts(upgraded).filter((c) => c.severity === 'error').length;
               this.sql.exec(
-                `UPDATE snapshots SET state_json = ?, lesson_count = ?, conflict_count = ? WHERE id = 'snap-2026-ref'`,
+                `UPDATE snapshots SET name = ?, state_json = ?, lesson_count = ?, conflict_count = ? WHERE id = 'snap-2026-ref'`,
+                '2026 실제 기준안 (구글시트 반영)',
                 JSON.stringify(upgraded),
                 upgraded.lessons.length,
                 upgradedConflicts,
