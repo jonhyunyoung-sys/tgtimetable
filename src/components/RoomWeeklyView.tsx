@@ -138,6 +138,16 @@ export function RoomWeeklyView({
   const [batchSlot, setBatchSlot] = useState<{ day: DayOfWeek; block: TimeBlock } | null>(null);
   const [dragLesson, setDragLesson] = useState<Lesson | null>(null);
   const [dragOverCell, setDragOverCell] = useState<string | null>(null);
+  const [hoveredMaster, setHoveredMaster] = useState<{
+    day: DayOfWeek;
+    blockId: string;
+    roomKey?: string;
+  } | null>(null);
+  const [hoveredPerRoom, setHoveredPerRoom] = useState<{
+    cardId: string;
+    day: DayOfWeek;
+    blockId: string;
+  } | null>(null);
 
   const timeBlocks = useMemo(() => buildRealTimeBlocks(state.schedules), [state.schedules]);
   const teacherMap = useMemo(() => new Map(state.teachers.map((t) => [t.id, t])), [state.teachers]);
@@ -405,16 +415,25 @@ export function RoomWeeklyView({
                   <div className="text-[10px] font-extrabold leading-tight text-slate-800">실제 시간</div>
                   <div className="text-[8.5px] font-semibold leading-tight text-slate-400">시작~종료</div>
                 </th>
-                {DAYS.map((d) => (
-                  <th key={d} className="border-r border-slate-200 py-1 text-center last:border-r-0">
-                    {d}요일
-                  </th>
-                ))}
+                {DAYS.map((d) => {
+                  const isColHeaderHover = hoveredMaster?.day === d;
+                  return (
+                    <th
+                      key={d}
+                      className={`border-r border-slate-200 py-1 text-center transition-colors duration-75 last:border-r-0 ${
+                        isColHeaderHover ? 'bg-indigo-100 text-indigo-900' : ''
+                      }`}
+                    >
+                      {d}요일
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
-            <tbody>
+            <tbody onMouseLeave={() => setHoveredMaster(null)}>
               {timeBlocks.map((block) => {
                 const isLunchSplit = block.slotKind !== 'regular';
+                const isRowHover = hoveredMaster?.blockId === block.id;
                 const isUnifiedAll =
                   !isLunchSplit &&
                   RULER_GROUPS.every((g) => Boolean(state.schedules[g.grade]?.periods[block.period])) &&
@@ -434,8 +453,12 @@ export function RoomWeeklyView({
                   >
                     {/* Col 1: Vertically stacked grade-group periods / explicit lunch */}
                     <td
-                      className={`border-r border-slate-200 px-1 py-1 align-middle ${
-                        isLunchSplit ? 'bg-amber-50/40' : 'bg-slate-50/40'
+                      className={`border-r border-slate-200 px-1 py-1 align-middle transition-colors duration-75 ${
+                        isRowHover
+                          ? 'bg-indigo-100/75 ring-1 ring-inset ring-indigo-300/70'
+                          : isLunchSplit
+                            ? 'bg-amber-50/40'
+                            : 'bg-slate-50/40'
                       }`}
                     >
                       <div className="flex flex-col gap-[2px]">
@@ -484,7 +507,13 @@ export function RoomWeeklyView({
                     </td>
 
                     {/* Col 2: Actual clock times aligned 1:1 with stacked grade rows */}
-                    <td className="border-r border-slate-200 bg-white px-1 py-1 text-center align-middle">
+                    <td
+                      className={`border-r border-slate-200 px-1 py-1 text-center align-middle transition-colors duration-75 ${
+                        isRowHover
+                          ? 'bg-indigo-100/75 ring-1 ring-inset ring-indigo-300/70'
+                          : 'bg-white'
+                      }`}
+                    >
                       {isUnifiedAll ? (
                         <div className="flex flex-col items-center justify-center leading-tight">
                           <span className="font-mono text-[11px] font-extrabold text-slate-900">
@@ -550,12 +579,22 @@ export function RoomWeeklyView({
                         (l) => filter === 'all' || l.subject === filter,
                       );
                       const dragBlocked = Boolean(dragLesson && !block.activeGrades.includes(dragLesson.grade));
+                      const isColHover = hoveredMaster?.day === d;
+                      const isIntersection = isRowHover && isColHover;
+                      const isCrosshair = isRowHover || isColHover;
 
                       return (
                         <td
                           key={d}
-                          className={`border-r border-slate-200 p-[3px] align-top last:border-r-0 ${
-                            dragBlocked ? 'bg-amber-50/50 opacity-70' : ''
+                          onMouseEnter={() => setHoveredMaster({ day: d, blockId: block.id })}
+                          className={`border-r border-slate-200 p-[3px] align-top transition-colors duration-75 last:border-r-0 ${
+                            dragBlocked
+                              ? 'bg-amber-50/50 opacity-70'
+                              : isIntersection
+                                ? 'bg-indigo-100/80 ring-1 ring-inset ring-indigo-300'
+                                : isCrosshair
+                                  ? 'bg-indigo-50/85'
+                                  : ''
                           }`}
                         >
                           {/* Cell header */}
@@ -580,10 +619,14 @@ export function RoomWeeklyView({
                               const lessons = lessonsByRoomDayBlock.get(cellKey) ?? [];
                               const isOver = dragOverCell === `m:${cellKey}`;
                               const code = getCompactRoomCode(room);
+                              const isSameRoomHover = isCrosshair && hoveredMaster?.roomKey === room.id;
 
                               return (
                                 <div
                                   key={room.id}
+                                  onMouseEnter={() =>
+                                    setHoveredMaster({ day: d, blockId: block.id, roomKey: room.id })
+                                  }
                                   onDragOver={(e) => {
                                     e.preventDefault();
                                     setDragOverCell(`m:${cellKey}`);
@@ -600,9 +643,13 @@ export function RoomWeeklyView({
                                       ? dragBlocked
                                         ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
                                         : 'border-teal-500 bg-teal-50 ring-1 ring-teal-400'
-                                      : lessons.length === 0
-                                        ? 'border-dashed border-slate-200 bg-slate-50/50'
-                                        : 'border-slate-200/90 bg-white'
+                                      : isSameRoomHover
+                                        ? 'border-indigo-300 bg-white/95 ring-1 ring-indigo-300/80'
+                                        : lessons.length === 0
+                                          ? isCrosshair
+                                            ? 'border-dashed border-indigo-200/80 bg-white/65'
+                                            : 'border-dashed border-slate-200 bg-slate-50/50'
+                                          : 'border-slate-200/90 bg-white'
                                   }`}
                                   title={room.name}
                                 >
@@ -687,6 +734,9 @@ export function RoomWeeklyView({
 
                             {/* Classroom (general) cell paired right beside 파워코트 — unlimited teachers */}
                             <div
+                              onMouseEnter={() =>
+                                setHoveredMaster({ day: d, blockId: block.id, roomKey: 'classroom' })
+                              }
                               onDragOver={(e) => {
                                 e.preventDefault();
                                 setDragOverCell(`m:classroom:${d}:${block.id}`);
@@ -703,9 +753,13 @@ export function RoomWeeklyView({
                                   ? dragBlocked
                                     ? 'border-rose-400 bg-rose-100/70 ring-1 ring-rose-400'
                                     : 'border-slate-500 bg-slate-200/80 ring-1 ring-slate-400'
-                                  : classroomLessons.length === 0
-                                    ? 'border-dashed border-slate-200 bg-slate-50/50'
-                                    : 'border-slate-300/90 bg-slate-100/80'
+                                  : isCrosshair && hoveredMaster?.roomKey === 'classroom'
+                                    ? 'border-indigo-300 bg-white/95 ring-1 ring-indigo-300/80'
+                                    : classroomLessons.length === 0
+                                      ? isCrosshair
+                                        ? 'border-dashed border-indigo-200/80 bg-white/65'
+                                        : 'border-dashed border-slate-200 bg-slate-50/50'
+                                      : 'border-slate-300/90 bg-slate-100/80'
                               }`}
                               title="각 반 교실 (배치 선생님 상한 없음)"
                             >
@@ -866,22 +920,38 @@ export function RoomWeeklyView({
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
                         <th className="w-[88px] border-r border-slate-200 py-1.5">실제 시간</th>
-                        {DAYS.map((d) => (
-                          <th key={d} className="border-r border-slate-200 py-1.5 last:border-r-0">
-                            {d}
-                          </th>
-                        ))}
+                        {DAYS.map((d) => {
+                          const isColHover =
+                            hoveredPerRoom?.cardId === room.id && hoveredPerRoom.day === d;
+                          return (
+                            <th
+                              key={d}
+                              className={`border-r border-slate-200 py-1.5 transition-colors duration-75 last:border-r-0 ${
+                                isColHover ? 'bg-indigo-100 text-indigo-900' : ''
+                              }`}
+                            >
+                              {d}
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
-                    <tbody>
-                      {timeBlocks.map((block) => (
+                    <tbody onMouseLeave={() => setHoveredPerRoom(null)}>
+                      {timeBlocks.map((block) => {
+                        const isRowHover =
+                          hoveredPerRoom?.cardId === room.id && hoveredPerRoom.blockId === block.id;
+                        return (
                         <tr
                           key={block.id}
                           className={`border-b border-slate-100 last:border-b-0 ${
                             block.slotKind !== 'regular' ? 'bg-amber-50/20' : ''
                           }`}
                         >
-                          <td className="border-r border-slate-200 bg-slate-50/70 px-1 py-1 text-center align-middle">
+                          <td
+                            className={`border-r border-slate-200 px-1 py-1 text-center align-middle transition-colors duration-75 ${
+                              isRowHover ? 'bg-indigo-100/80 text-indigo-950' : 'bg-slate-50/70'
+                            }`}
+                          >
                             <div className="font-mono text-[9.5px] font-extrabold leading-tight text-slate-800">
                               {block.rangeLabel}
                             </div>
@@ -898,10 +968,17 @@ export function RoomWeeklyView({
                             const dragBlocked = Boolean(dragLesson && !block.activeGrades.includes(dragLesson.grade));
                             const isOver = dragOverCell === `r:${key}`;
                             const canAdd = lessons.length < room.capacity;
+                            const isColHover =
+                              hoveredPerRoom?.cardId === room.id && hoveredPerRoom.day === d;
+                            const isIntersection = isRowHover && isColHover;
+                            const isCrosshair = isRowHover || isColHover;
 
                             return (
                               <td
                                 key={d}
+                                onMouseEnter={() =>
+                                  setHoveredPerRoom({ cardId: room.id, day: d, blockId: block.id })
+                                }
                                 onDragOver={(e) => {
                                   e.preventDefault();
                                   setDragOverCell(`r:${key}`);
@@ -913,14 +990,18 @@ export function RoomWeeklyView({
                                   e.preventDefault();
                                   handleDropToRoomBlock(room.id, d, block);
                                 }}
-                                className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top last:border-r-0 ${
+                                className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top transition-colors duration-75 last:border-r-0 ${
                                   isOver
                                     ? dragBlocked
                                       ? 'bg-rose-100/80 ring-2 ring-inset ring-rose-400'
                                       : 'bg-teal-50 ring-2 ring-inset ring-teal-400'
                                     : dragBlocked
                                       ? 'bg-amber-50/40 opacity-60'
-                                      : ''
+                                      : isIntersection
+                                        ? 'bg-indigo-100/80 ring-1 ring-inset ring-indigo-300'
+                                        : isCrosshair
+                                          ? 'bg-indigo-50/85'
+                                          : ''
                                 }`}
                               >
                                 {remotePeers.length > 0 && (
@@ -1010,7 +1091,8 @@ export function RoomWeeklyView({
                             );
                           })}
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1040,22 +1122,38 @@ export function RoomWeeklyView({
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
                     <th className="w-[88px] border-r border-slate-200 py-1.5">실제 시간</th>
-                    {DAYS.map((d) => (
-                      <th key={d} className="border-r border-slate-200 py-1.5 last:border-r-0">
-                        {d}
-                      </th>
-                    ))}
+                    {DAYS.map((d) => {
+                      const isColHover =
+                        hoveredPerRoom?.cardId === 'classroom' && hoveredPerRoom.day === d;
+                      return (
+                        <th
+                          key={d}
+                          className={`border-r border-slate-200 py-1.5 transition-colors duration-75 last:border-r-0 ${
+                            isColHover ? 'bg-indigo-100 text-indigo-900' : ''
+                          }`}
+                        >
+                          {d}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
-                <tbody>
-                  {timeBlocks.map((block) => (
+                <tbody onMouseLeave={() => setHoveredPerRoom(null)}>
+                  {timeBlocks.map((block) => {
+                    const isRowHover =
+                      hoveredPerRoom?.cardId === 'classroom' && hoveredPerRoom.blockId === block.id;
+                    return (
                     <tr
                       key={block.id}
                       className={`border-b border-slate-100 last:border-b-0 ${
                         block.slotKind !== 'regular' ? 'bg-amber-50/20' : ''
                       }`}
                     >
-                      <td className="border-r border-slate-200 bg-slate-50/70 px-1 py-1 text-center align-middle">
+                      <td
+                        className={`border-r border-slate-200 px-1 py-1 text-center align-middle transition-colors duration-75 ${
+                          isRowHover ? 'bg-indigo-100/80 text-indigo-950' : 'bg-slate-50/70'
+                        }`}
+                      >
                         <div className="font-mono text-[9.5px] font-extrabold leading-tight text-slate-800">
                           {block.rangeLabel}
                         </div>
@@ -1072,9 +1170,16 @@ export function RoomWeeklyView({
                         );
                         const dragBlocked = Boolean(dragLesson && !block.activeGrades.includes(dragLesson.grade));
                         const isOver = dragOverCell === `r:${key}`;
+                        const isColHover =
+                          hoveredPerRoom?.cardId === 'classroom' && hoveredPerRoom.day === d;
+                        const isIntersection = isRowHover && isColHover;
+                        const isCrosshair = isRowHover || isColHover;
                         return (
                           <td
                             key={d}
+                            onMouseEnter={() =>
+                              setHoveredPerRoom({ cardId: 'classroom', day: d, blockId: block.id })
+                            }
                             onDragOver={(e) => {
                               e.preventDefault();
                               setDragOverCell(`r:${key}`);
@@ -1086,14 +1191,18 @@ export function RoomWeeklyView({
                               e.preventDefault();
                               handleDropToRoomBlock('classroom', d, block);
                             }}
-                            className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top last:border-r-0 ${
+                            className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top transition-colors duration-75 last:border-r-0 ${
                               isOver
                                 ? dragBlocked
                                   ? 'bg-rose-100/80 ring-2 ring-inset ring-rose-400'
                                   : 'bg-slate-200/70 ring-2 ring-inset ring-slate-400'
                                 : dragBlocked
                                   ? 'bg-amber-50/40 opacity-60'
-                                  : ''
+                                  : isIntersection
+                                    ? 'bg-indigo-100/80 ring-1 ring-inset ring-indigo-300'
+                                    : isCrosshair
+                                      ? 'bg-indigo-50/85'
+                                      : ''
                             }`}
                           >
                             <div className="flex h-full flex-col gap-0.5">
@@ -1148,7 +1257,8 @@ export function RoomWeeklyView({
                         );
                       })}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

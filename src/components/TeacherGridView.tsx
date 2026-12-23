@@ -43,6 +43,11 @@ export function TeacherGridView({
   const [doubleMode, setDoubleMode] = useState(false);
   const [dragSource, setDragSource] = useState<Lesson | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<{
+    teacherId: string;
+    day: DayOfWeek;
+    period: number;
+  } | null>(null);
 
   const conflictMap = useMemo(() => buildLessonConflictMap(conflicts), [conflicts]);
   const roomMap = useMemo(() => new Map(state.rooms.map((r) => [r.id, r])), [state.rooms]);
@@ -216,17 +221,35 @@ export function TeacherGridView({
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
                       <th className="w-9 border-r border-slate-200 py-1.5">교시</th>
-                      {DAYS.map((d) => (
-                        <th key={d} className="border-r border-slate-200 py-1.5 last:border-r-0">
-                          {d}
-                        </th>
-                      ))}
+                      {DAYS.map((d) => {
+                        const isColHover =
+                          hoveredCell?.teacherId === teacher.id && hoveredCell.day === d;
+                        return (
+                          <th
+                            key={d}
+                            className={`border-r border-slate-200 py-1.5 transition-colors duration-75 last:border-r-0 ${
+                              isColHover ? 'bg-indigo-100 text-indigo-900' : ''
+                            }`}
+                          >
+                            {d}
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
-                  <tbody>
-                    {PERIODS.map((p) => (
+                  <tbody onMouseLeave={() => setHoveredCell(null)}>
+                    {PERIODS.map((p) => {
+                      const isRowHover =
+                        hoveredCell?.teacherId === teacher.id && hoveredCell.period === p;
+                      return (
                       <tr key={p} className="border-b border-slate-100 last:border-b-0">
-                        <td className="border-r border-slate-200 bg-slate-50/70 font-mono text-xs font-bold text-slate-500">
+                        <td
+                          className={`border-r border-slate-200 font-mono text-xs font-bold transition-colors duration-75 ${
+                            isRowHover
+                              ? 'bg-indigo-100/80 text-indigo-900'
+                              : 'bg-slate-50/70 text-slate-500'
+                          }`}
+                        >
                           {p}
                         </td>
                         {DAYS.map((d) => {
@@ -234,6 +257,10 @@ export function TeacherGridView({
                           const lesson = lessonBySlot.get(key);
                           const remotePeers = remoteFocusMap.get(key) ?? [];
                           const isDragOver = dragOverKey === key;
+                          const isColHover =
+                            hoveredCell?.teacherId === teacher.id && hoveredCell.day === d;
+                          const isIntersection = isRowHover && isColHover;
+                          const isCrosshair = isRowHover || isColHover;
                           const iv = lesson ? getLessonInterval(lesson, state.schedules) : null;
                           const offset = lesson
                             ? isOffsetGradePeriod(lesson.grade, lesson.period, state.schedules)
@@ -249,6 +276,9 @@ export function TeacherGridView({
                           return (
                             <td
                               key={d}
+                              onMouseEnter={() =>
+                                setHoveredCell({ teacherId: teacher.id, day: d, period: p })
+                              }
                               onDragOver={(e) => {
                                 e.preventDefault();
                                 setDragOverKey(key);
@@ -304,8 +334,14 @@ export function TeacherGridView({
                                 );
                                 setDragSource(null);
                               }}
-                              className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top last:border-r-0 ${
-                                isDragOver ? 'bg-indigo-50 ring-2 ring-inset ring-indigo-400' : ''
+                              className={`relative h-[54px] border-r border-slate-100 p-0.5 align-top transition-colors duration-75 last:border-r-0 ${
+                                isDragOver
+                                  ? 'bg-indigo-100 ring-2 ring-inset ring-indigo-400'
+                                  : isIntersection
+                                    ? 'bg-indigo-100/80 ring-1 ring-inset ring-indigo-300'
+                                    : isCrosshair
+                                      ? 'bg-indigo-50/85'
+                                      : ''
                               }`}
                             >
                               {remotePeers.length > 0 && (
@@ -392,7 +428,8 @@ export function TeacherGridView({
                           );
                         })}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
