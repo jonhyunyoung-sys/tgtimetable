@@ -91,9 +91,8 @@ export class TimetableRoom extends DurableObject<Env> {
             const hasRealRooms = parsedRef.rooms.some((r) => r.id === 'gym-main')
               && parsedRef.rooms.some((r) => r.id === 'futsal')
               && parsedRef.rooms.some((r) => r.id === 'powercourt');
-            const allNull =
-              parsedRef.lessons.length > 0 && parsedRef.lessons.every((l) => l.roomId === null);
-            if (allNull || !hasRealRooms) {
+            const hasUnassigned = parsedRef.lessons.some((l) => l.roomId === null);
+            if (hasUnassigned || !hasRealRooms) {
               const upgraded = build2026ReferenceSnapshotState();
               const upgradedConflicts = detectConflicts(upgraded).filter((c) => c.severity === 'error').length;
               this.sql.exec(

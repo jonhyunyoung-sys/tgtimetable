@@ -170,10 +170,10 @@ export const DEFAULT_SCHEDULES: Record<GradeNumber, GradeSchedule> = {
 };
 
 export const DEFAULT_TEACHERS_2026: Teacher[] = [
-  { id: 't-ha', name: '하윤진', subject: 'science', targetHours: 18, note: '4학년 과학 전담' },
-  { id: 't-oh', name: '오현영', subject: 'science', targetHours: 18, note: '5학년 과학 전담 (과학실2)' },
-  { id: 't-yoon', name: '윤원진', subject: 'science', targetHours: 12, note: '6학년 과학 전담' },
-  { id: 't-hak', name: '김옥주', subject: 'science', targetHours: 6, note: '6학년 과학 일부 · 학폭경감' },
+  { id: 't-ha', name: '하윤진', subject: 'science', targetHours: 18, note: '4학년 과학 (과학실2 2순위 · 오전 교실/오후 과학실2)' },
+  { id: 't-oh', name: '오현영', subject: 'science', targetHours: 18, note: '5학년 과학 (과학실2 1순위)' },
+  { id: 't-yoon', name: '윤원진', subject: 'science', targetHours: 12, note: '6학년 과학 (과학실1 1순위)' },
+  { id: 't-hak', name: '김옥주', subject: 'science', targetHours: 6, note: '6학년 과학 · 학폭경감강사 (과학실1 1순위)' },
   { id: 't-lee', name: '이동화', subject: 'pe', targetHours: 18, note: '5학년 체육 전담' },
   { id: 't-jung', name: '정문기', subject: 'pe', targetHours: 18, note: '6학년 체육 전담' },
   { id: 't-han', name: '한규리스강1', subject: 'pe', targetHours: 21, note: '3~4학년 스포츠강사1' },
@@ -205,14 +205,15 @@ function expandTeacherLessons(
 // Actual 2026 2학기 specialist science & PE slots from Google Sheet (1EV23cv3pcoSEhXhkcn6rcxjj8vZB2uTVpWKlQD3CMXs)
 export function build2026Lessons(): Lesson[] {
   return [
+    // 하윤진: 과학실2 2순위 (오전 교실 / 오후 과학실2)
     ...expandTeacherLessons('t-ha', 'science', [
-      ['월', 2, '4-9'], ['월', 3, '4-9'], ['월', 4, '4-1'], ['월', 5, '4-1'],
-      ['화', 1, '4-8'], ['화', 2, '4-8'], ['화', 4, '4-2'], ['화', 5, '4-2'],
-      ['수', 1, '4-5'], ['수', 2, '4-5'], ['수', 4, '4-6'], ['수', 5, '4-6'],
-      ['목', 2, '4-4'], ['목', 3, '4-4'], ['목', 4, '4-3'], ['목', 5, '4-3'],
-      ['금', 1, '4-7'], ['금', 2, '4-7'],
+      ['월', 2, '4-9', 'classroom'], ['월', 3, '4-9', 'classroom'], ['월', 4, '4-1', 'sci-2'], ['월', 5, '4-1', 'sci-2'],
+      ['화', 1, '4-8', 'classroom'], ['화', 2, '4-8', 'classroom'], ['화', 4, '4-2', 'sci-2'], ['화', 5, '4-2', 'sci-2'],
+      ['수', 1, '4-5', 'classroom'], ['수', 2, '4-5', 'classroom'], ['수', 4, '4-6', 'sci-2'], ['수', 5, '4-6', 'sci-2'],
+      ['목', 2, '4-4', 'classroom'], ['목', 3, '4-4', 'classroom'], ['목', 4, '4-3', 'sci-2'], ['목', 5, '4-3', 'sci-2'],
+      ['금', 1, '4-7', 'classroom'], ['금', 2, '4-7', 'classroom'],
     ]),
-    // 오현영: 주 사용 공간 과학실2 (sheet R2C34: 과학실-2)
+    // 오현영: 과학실2 1순위
     ...expandTeacherLessons('t-oh', 'science', [
       ['월', 3, '5-1', 'sci-2'], ['월', 4, '5-1', 'sci-2'],
       ['화', 1, '5-2', 'sci-2'], ['화', 2, '5-2', 'sci-2'], ['화', 3, '5-5', 'sci-2'], ['화', 4, '5-5', 'sci-2'],
@@ -220,15 +221,17 @@ export function build2026Lessons(): Lesson[] {
       ['목', 1, '5-6', 'sci-2'], ['목', 2, '5-6', 'sci-2'], ['목', 3, '5-8', 'sci-2'], ['목', 4, '5-8', 'sci-2'],
       ['금', 1, '5-3', 'sci-2'], ['금', 2, '5-3', 'sci-2'], ['금', 3, '5-7', 'sci-2'], ['금', 4, '5-7', 'sci-2'],
     ]),
+    // 윤원진: 과학실1 1순위
     ...expandTeacherLessons('t-yoon', 'science', [
-      ['월', 3, '6-1'], ['월', 4, '6-1'],
-      ['화', 1, '6-2'], ['화', 2, '6-2'], ['화', 3, '6-3'], ['화', 4, '6-3'],
-      ['수', 1, '6-4'], ['수', 2, '6-4'], ['수', 3, '6-6'], ['수', 4, '6-6'],
-      ['목', 1, '6-7'], ['목', 2, '6-7'],
+      ['월', 3, '6-1', 'sci-1'], ['월', 4, '6-1', 'sci-1'],
+      ['화', 1, '6-2', 'sci-1'], ['화', 2, '6-2', 'sci-1'], ['화', 3, '6-3', 'sci-1'], ['화', 4, '6-3', 'sci-1'],
+      ['수', 1, '6-4', 'sci-1'], ['수', 2, '6-4', 'sci-1'], ['수', 3, '6-6', 'sci-1'], ['수', 4, '6-6', 'sci-1'],
+      ['목', 1, '6-7', 'sci-1'], ['목', 2, '6-7', 'sci-1'],
     ]),
+    // 김옥주(학폭경감강사): 과학실1 1순위
     ...expandTeacherLessons('t-hak', 'science', [
-      ['목', 3, '6-9'], ['목', 4, '6-9'],
-      ['금', 1, '6-8'], ['금', 2, '6-8'], ['금', 3, '6-5'], ['금', 4, '6-5'],
+      ['목', 3, '6-9', 'sci-1'], ['목', 4, '6-9', 'sci-1'],
+      ['금', 1, '6-8', 'sci-1'], ['금', 2, '6-8', 'sci-1'], ['금', 3, '6-5', 'sci-1'], ['금', 4, '6-5', 'sci-1'],
     ]),
     // 이동화: 2학기 실제 학급 + 월~수1 풋살장, 수2~금 체육관
     ...expandTeacherLessons('t-lee', 'pe', [
@@ -282,7 +285,12 @@ export function autoAssignRooms(
   const workingState: TimetableState = { ...state, lessons };
   const dayRank = new Map(DAYS.map((d, i) => [d, i]));
 
-  // Sort deterministically: day, startMin, teacherId (putting science blocks earlier), period
+  // Sort deterministically: day, startMin, priority teachers (sci-1/sci-2 1st priority before t-ha 2nd priority), period
+  const sciencePriorityRank = (teacherId: string): number => {
+    if (teacherId === 't-yoon' || teacherId === 't-hak' || teacherId === 't-oh') return 0;
+    if (teacherId === 't-ha') return 2;
+    return 1;
+  };
   const order = lessons
     .map((lesson, idx) => ({
       idx,
@@ -293,10 +301,15 @@ export function autoAssignRooms(
       const da = dayRank.get(a.lesson.day) ?? 0;
       const db = dayRank.get(b.lesson.day) ?? 0;
       if (da !== db) return da - db;
-      if (a.iv.startMin !== b.iv.startMin) return a.iv.startMin - b.iv.startMin;
       if (a.lesson.subject !== b.lesson.subject) {
         return a.lesson.subject === 'science' ? -1 : 1;
       }
+      if (a.lesson.subject === 'science') {
+        const ra = sciencePriorityRank(a.lesson.teacherId);
+        const rb = sciencePriorityRank(b.lesson.teacherId);
+        if (ra !== rb) return ra - rb;
+      }
+      if (a.iv.startMin !== b.iv.startMin) return a.iv.startMin - b.iv.startMin;
       if (a.lesson.teacherId !== b.lesson.teacherId) {
         return a.lesson.teacherId.localeCompare(b.lesson.teacherId);
       }
@@ -314,6 +327,12 @@ export function autoAssignRooms(
           roomId: lesson.roomId,
         });
       }
+      continue;
+    }
+
+    // 하윤진 (과학실2 2순위): 오전(1~3교시) 교실 우선
+    if (lesson.teacherId === 't-ha' && lesson.period <= 3) {
+      lessons[idx].roomId = 'classroom';
       continue;
     }
 
@@ -351,7 +370,7 @@ export function autoAssignRooms(
         else if (status === 'tight-gap') base = 40;
         else return -1;
 
-        // Subtle domain preferences matching actual school room usage
+        // Domain preferences matching actual school room priorities
         if (lesson.subject === 'pe') {
           if (roomId === 'gym-4f') base += 8;
           if (roomId === 'gym-2f') base += 6;
@@ -360,8 +379,10 @@ export function autoAssignRooms(
           if (roomId === 'gym-main') base += 3;
         }
         if (lesson.subject === 'science') {
-          if (lesson.teacherId === 't-oh' && roomId === 'sci-2') base += 10;
-          if (lesson.teacherId !== 't-oh' && roomId === 'sci-1') base += 6;
+          // 과학실1 1순위: 윤원진·김옥주(학폭경감) / 과학실2 1순위: 오현영 / 과학실2 2순위(오후): 하윤진
+          if ((lesson.teacherId === 't-yoon' || lesson.teacherId === 't-hak') && roomId === 'sci-1') base += 20;
+          if (lesson.teacherId === 't-oh' && roomId === 'sci-2') base += 20;
+          if (lesson.teacherId === 't-ha' && roomId === 'sci-2') base += 15;
         }
         return base;
       };
@@ -407,7 +428,7 @@ export function create2026AssignedState(): TimetableState {
         authorName: '시스템',
         authorColor: '#0D9488',
         tag: '과학실',
-        text: '구글시트 실제 기준(7개 특별실·2학기 전담표)을 반영했습니다. 오현영(과학실2), 이동화(월~수1 풋살장 / 수2~금 체육관), 정문기(체육관 2반 수용) 기준이며, 과학 3개 반 동시 수업 9시간(월3·화1~2·수1~2·목2~3·금1~2)만 미배정으로 남습니다.',
+        text: '과학실 우선권 반영 완료: 과학실1 1순위 윤원진·김옥주(학폭경감강사), 과학실2 1순위 오현영, 과학실2 2순위 하윤진(오전 1~3교시 교실 10h / 오후 4~5교시 과학실2 8h). 전교 132시간 충돌·미배정 0건.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },
@@ -416,7 +437,7 @@ export function create2026AssignedState(): TimetableState {
         authorName: '시스템',
         authorColor: '#EA580C',
         tag: '체육관',
-        text: '체육관은 1·2학기 실제 운영처럼 A/B면 동시 2반 수용 기준으로 설정했습니다. 우천 시에는 통합 주간표에서 교실(일반)로 전환해 사용하세요.',
+        text: '체육관은 1·2학기 실제 운영처럼 A/B면 동시 2반 수용 기준입니다. 우천 시에는 통합 주간표에서 교실(일반)로 전환해 사용하세요.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },
@@ -441,7 +462,7 @@ export function createInitialState(): TimetableState {
         authorName: '안내',
         authorColor: '#0D9488',
         tag: '과학실',
-        text: '2026년 2학기 구글시트 기준(7개 특별실)으로 시작합니다. 과학 3개 반 동시 수업 9시간(월3·화1~2·수1~2·목2~3·금1~2)은 조정해 주세요.',
+        text: '과학실 우선권 기준: 과학실1(윤원진·김옥주), 과학실2 1순위(오현영), 과학실2 2순위(하윤진: 오전 교실 / 오후 과학실2). 5~6학년 4교시(11:30~12:10)와 4학년 4교시(12:20~13:00)는 10분 여유로 충돌 없습니다.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },

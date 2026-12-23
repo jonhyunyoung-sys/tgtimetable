@@ -4,6 +4,7 @@ import {
   DEFAULT_ROOMS,
   DEFAULT_SCHEDULES,
   DEFAULT_TEACHERS_2026,
+  autoAssignRooms,
   build2026Lessons,
   create2026AssignedState,
   createInitialState,
@@ -182,17 +183,13 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(counts.get('t-kim')).toBe(21);
   });
 
-  it('autoAssignRooms assigns without introducing room_overflow errors', () => {
+  it('autoAssignRooms assigns all 132 lessons cleanly with 0 errors and 0 unassigned', () => {
     const initial = createInitialState();
     const conflicts = detectConflicts(initial);
-    const errors = conflicts.filter((c) => c.severity === 'error');
-    expect(errors).toHaveLength(0);
-    // Unassigned science lessons should exist where 3 science classes run simultaneously
-    const unassigned = conflicts.filter((c) => c.type === 'room_unassigned');
-    expect(unassigned).toHaveLength(9);
+    expect(conflicts).toHaveLength(0);
   });
 
-  it('matches actual Google Sheet 2026 2학기 room definitions and assignments with 0 errors', () => {
+  it('matches actual Google Sheet 2026 2학기 rooms and science lab priorities with 0 errors/warnings', () => {
     const real = create2026AssignedState();
     expect(real.rooms.map((r) => r.id)).toEqual([
       'sci-1',
@@ -206,17 +203,34 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(real.lessons).toHaveLength(132);
     expect(real.teachers.find((t) => t.id === 't-hak')?.name).toBe('김옥주');
 
-    // 오현영 all in sci-2
+    // 과학실1 1순위: 윤원진(12h) + 김옥주/학폭경감강사(6h)
+    expect(real.lessons.filter((l) => l.teacherId === 't-yoon').every((l) => l.roomId === 'sci-1')).toBe(true);
+    expect(real.lessons.filter((l) => l.teacherId === 't-hak').every((l) => l.roomId === 'sci-1')).toBe(true);
+    // 과학실2 1순위: 오현영(18h)
     expect(real.lessons.filter((l) => l.teacherId === 't-oh').every((l) => l.roomId === 'sci-2')).toBe(true);
+    // 과학실2 2순위: 하윤진 — 오전(1~3교시, 10h) 교실 / 오후(4~5교시, 8h) 과학실2
+    const haMorning = real.lessons.filter((l) => l.teacherId === 't-ha' && l.period <= 3);
+    const haAfternoon = real.lessons.filter((l) => l.teacherId === 't-ha' && l.period >= 4);
+    expect(haMorning).toHaveLength(10);
+    expect(haMorning.every((l) => l.roomId === 'classroom')).toBe(true);
+    expect(haAfternoon).toHaveLength(8);
+    expect(haAfternoon.every((l) => l.roomId === 'sci-2')).toBe(true);
     // 정문기 all in gym-main
     expect(real.lessons.filter((l) => l.teacherId === 't-jung').every((l) => l.roomId === 'gym-main')).toBe(true);
     // 이동화 월~수1 futsal, 수2~금 gym-main
     const lee = real.lessons.filter((l) => l.teacherId === 't-lee');
     expect(lee.every((l) => ((l.day === '월' || l.day === '화' || (l.day === '수' && l.period === 1)) ? l.roomId === 'futsal' : l.roomId === 'gym-main'))).toBe(true);
-    // 0 unassigned PE lessons
-    expect(real.lessons.filter((l) => l.subject === 'pe' && l.roomId === null)).toHaveLength(0);
-    // 0 error conflicts across the entire school
-    expect(detectConflicts(real).filter((c) => c.severity === 'error')).toHaveLength(0);
+    // 0 unassigned & 0 conflicts across the entire school
+    expect(real.lessons.filter((l) => l.roomId === null)).toHaveLength(0);
+    expect(detectConflicts(real)).toHaveLength(0);
+
+    // Re-running full autoAssignRooms preserves science lab priority rules cleanly
+    const reAssigned = autoAssignRooms(real, false);
+    expect(reAssigned.lessons.filter((l) => l.teacherId === 't-yoon' || l.teacherId === 't-hak').every((l) => l.roomId === 'sci-1')).toBe(true);
+    expect(reAssigned.lessons.filter((l) => l.teacherId === 't-oh').every((l) => l.roomId === 'sci-2')).toBe(true);
+    expect(reAssigned.lessons.filter((l) => l.teacherId === 't-ha' && l.period <= 3).every((l) => l.roomId === 'classroom')).toBe(true);
+    expect(reAssigned.lessons.filter((l) => l.teacherId === 't-ha' && l.period >= 4).every((l) => l.roomId === 'sci-2')).toBe(true);
+    expect(detectConflicts(reAssigned)).toHaveLength(0);
   });
 
   it('reducer supports swap and delete cleanly', () => {
