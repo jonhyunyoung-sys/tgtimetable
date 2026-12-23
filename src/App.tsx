@@ -58,7 +58,7 @@ function loadSavedUser(): Collaborator | null {
 export function App() {
   const [user, setUser] = useState<Collaborator | null>(() => loadSavedUser());
   const [showIdentityModal, setShowIdentityModal] = useState<boolean>(() => !loadSavedUser());
-  const [tab, setTab] = useState<ActiveTab>('timeline');
+  const [tab, setTab] = useState<ActiveTab>('rooms');
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('화');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [editorDraft, setEditorDraft] = useState<LessonEditorDraft | null>(null);
@@ -217,8 +217,8 @@ export function App() {
 
             <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold">
               {([
-                ['timeline', '특별실 타임라인', CalendarClock],
                 ['rooms', '특별실 주간표', Table2],
+                ['timeline', '특별실 타임라인', CalendarClock],
                 ['teachers', '전담교사 그리드', LayoutGrid],
                 ['classes', '학급별 시정표', GraduationCap],
                 ['settings', '설정 · 백업', Settings],
