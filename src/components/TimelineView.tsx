@@ -740,12 +740,18 @@ export function TimelineView({
                     >
                       <div className="flex w-full items-center justify-between gap-1 leading-tight">
                         <span className="truncate text-[11.5px] font-extrabold">{b.lesson.classLabel}</span>
-                        <span className="rounded bg-white/80 px-1 text-[9px] font-bold">
-                          {isClassroom ? '교실' : '미배정'}
+                        <span
+                          className={`shrink-0 rounded px-1 text-[9px] font-bold ${
+                            b.lesson.subject === 'science'
+                              ? 'bg-teal-100 text-teal-900'
+                              : 'bg-orange-100 text-orange-900'
+                          }`}
+                        >
+                          {b.lesson.subject === 'science' ? '과학' : '체육'}·{isClassroom ? '교실' : '미배정'}
                         </span>
                       </div>
                       <div className="mt-0.5 flex w-full items-center justify-between text-[10px] leading-tight">
-                        <span className="truncate font-medium">{teacher?.name ?? ''}</span>
+                        <span className="truncate font-medium">{teacher?.name ?? '교사 미정'}</span>
                         <span className="shrink-0 font-mono text-[9px] opacity-65">{b.startStr}</span>
                       </div>
                     </button>

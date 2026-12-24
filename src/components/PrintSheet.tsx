@@ -124,6 +124,9 @@ export function PrintSheet({ state }: PrintSheetProps) {
                               const iv = getLessonInterval(l, state.schedules);
                               return (
                                 <div key={l.id} className="leading-tight">
+                                  <span className="text-[7.5px] font-semibold">
+                                    [{l.subject === 'science' ? '과' : '체'}]
+                                  </span>{' '}
                                   <span className="font-bold">{l.classLabel}</span>{' '}
                                   <span className="text-[8px] text-slate-600">
                                     {teacherMap.get(l.teacherId)?.name ?? '교사 미정'}
@@ -185,6 +188,9 @@ export function PrintSheet({ state }: PrintSheetProps) {
                               const iv = getLessonInterval(l, state.schedules);
                               return (
                                 <div key={l.id} className="leading-tight">
+                                  <span className="text-[7.5px] font-semibold">
+                                    [{l.subject === 'science' ? '과' : '체'}]
+                                  </span>{' '}
                                   <span className="font-bold">{l.classLabel}</span>{' '}
                                   <span className="text-[8px] text-slate-600">
                                     {teacherMap.get(l.teacherId)?.name ?? '교사 미정'}

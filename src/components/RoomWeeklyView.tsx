@@ -248,6 +248,14 @@ export function RoomWeeklyView({
     () => state.lessons.filter((l) => l.roomId === 'classroom').length,
     [state.lessons],
   );
+  const classroomSciHours = useMemo(
+    () => state.lessons.filter((l) => l.roomId === 'classroom' && l.subject === 'science').length,
+    [state.lessons],
+  );
+  const classroomPeHours = useMemo(
+    () => state.lessons.filter((l) => l.roomId === 'classroom' && l.subject === 'pe').length,
+    [state.lessons],
+  );
 
   const remoteFocusByRoomSlot = useMemo(() => {
     const map = new Map<string, PresenceState[]>();
@@ -875,6 +883,7 @@ export function RoomWeeklyView({
                                 {classroomLessons.map((l) => {
                                   const t = teacherMap.get(l.teacherId);
                                   const iv = getLessonInterval(l, state.schedules);
+                                  const isSci = l.subject === 'science';
                                   return (
                                     <button
                                       key={l.id}
@@ -886,11 +895,24 @@ export function RoomWeeklyView({
                                         setDragOverCell(null);
                                       }}
                                       onClick={() => onEditLesson(l)}
-                                      title={`교실(일반) · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
-                                      className="flex w-full items-center justify-between gap-0.5 rounded bg-white px-1 py-0 text-left text-[9.5px] leading-[14px] text-slate-800 hover:bg-slate-50"
+                                      title={`교실(${isSci ? '과학' : '체육'}) · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
+                                      className={`flex w-full items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 ${
+                                        isSci
+                                          ? 'bg-teal-50 text-teal-950'
+                                          : 'bg-orange-50 text-orange-950'
+                                      }`}
                                     >
-                                      <span className="truncate font-extrabold">
-                                        {l.classLabel}
+                                      <span className="flex min-w-0 items-center gap-0.5 truncate font-extrabold">
+                                        <span
+                                          className={`shrink-0 rounded px-0.5 text-[8px] font-extrabold leading-[12px] ${
+                                            isSci
+                                              ? 'bg-teal-200/80 text-teal-950'
+                                              : 'bg-orange-200/80 text-orange-950'
+                                          }`}
+                                        >
+                                          {isSci ? '과' : '체'}
+                                        </span>
+                                        <span className="truncate">{l.classLabel}</span>
                                         {t?.name && (
                                           <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
                                             {t.name}
@@ -1214,6 +1236,10 @@ export function RoomWeeklyView({
               </div>
               <span className="shrink-0 font-mono text-xs font-bold text-slate-700">
                 주 {classroomHours}시간
+                <span className="ml-1.5 text-[10.5px] font-semibold">
+                  (<span className="text-teal-700">과학 {classroomSciHours}</span> ·{' '}
+                  <span className="text-orange-700">체육 {classroomPeHours}</span>)
+                </span>
               </span>
             </div>
 
@@ -1309,6 +1335,7 @@ export function RoomWeeklyView({
                               {lessons.map((l) => {
                                 const t = teacherMap.get(l.teacherId);
                                 const iv = getLessonInterval(l, state.schedules);
+                                const isSci = l.subject === 'science';
                                 return (
                                   <button
                                     key={l.id}
@@ -1320,14 +1347,26 @@ export function RoomWeeklyView({
                                       setDragOverCell(null);
                                     }}
                                     onClick={() => onEditLesson(l)}
+                                    title={`교실(${isSci ? '과학' : '체육'}) · ${l.classLabel} ${t?.name ?? '교사 미정'} (${iv.startStr}~${iv.endStr})`}
                                     className={`flex w-full flex-col rounded border px-1 py-0.5 text-left transition hover:shadow-xs ${
-                                      l.subject === 'science'
+                                      isSci
                                         ? 'border-teal-200 bg-teal-50/70 text-teal-950'
                                         : 'border-orange-200 bg-orange-50/70 text-orange-950'
                                     }`}
                                   >
                                     <div className="flex items-center justify-between gap-0.5 leading-tight">
-                                      <span className="text-[10.5px] font-extrabold">{l.classLabel}</span>
+                                      <span className="flex items-center gap-0.5 text-[10.5px] font-extrabold">
+                                        <span
+                                          className={`rounded px-1 py-0 text-[8.5px] font-extrabold leading-[13px] ${
+                                            isSci
+                                              ? 'bg-teal-600 text-white'
+                                              : 'bg-orange-500 text-white'
+                                          }`}
+                                        >
+                                          {isSci ? '과학' : '체육'}
+                                        </span>
+                                        {l.classLabel}
+                                      </span>
                                       <span className="font-mono text-[8px] opacity-65">{iv.startStr}</span>
                                     </div>
                                     <span className="truncate text-[9px] opacity-80">
