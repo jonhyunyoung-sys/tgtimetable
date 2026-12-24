@@ -5,6 +5,7 @@ import {
   createDefaultHmlOptions,
   generateTimetableHml,
 } from './hmlExport.ts';
+import { generateTimetableHwpx } from './hwpxExport.ts';
 
 function assertValidHmlXml(xml: string) {
   expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8" standalone="no" ?>')).toBe(true);
@@ -75,7 +76,10 @@ describe('hmlExport (weektable.hml format)', () => {
     expect(tRes.cardCount).toBe(state.teachers.length);
     expect(tRes.pageCount).toBe(Math.ceil(state.teachers.length / 2));
     expect(tRes.xml).toContain('A &amp; B &lt;시간표&gt;');
-    expect(tRes.xml).toContain('오현영');
+    expect(tRes.xml).toContain('5과학전담');
+    expect(tRes.xml).not.toContain('오현영');
+    expect(tRes.xml).not.toContain('하윤진');
+    expect(tRes.xml).not.toContain('김옥주');
 
     const cOpts = createDefaultHmlOptions(state, 'classes');
     const cCards = buildHmlCards(state, cOpts);
@@ -83,5 +87,32 @@ describe('hmlExport (weektable.hml format)', () => {
     const cRes = generateTimetableHml(state, cOpts);
     assertValidHmlXml(cRes.xml);
     expect(cRes.xml).toContain('5학년 1반');
+  });
+
+  it('generates valid native .hwpx (OWPML ZIP) with role titles and zero personal names', () => {
+    const state = create2026AssignedState();
+    const opts = createDefaultHmlOptions(state, 'teachers');
+    const hwpx = generateTimetableHwpx(state, opts);
+
+    expect(hwpx.filename).toBe('퇴계초_2026_교사별_시간표.hwpx');
+    expect(hwpx.cardCount).toBe(8);
+    expect(hwpx.pageCount).toBe(2);
+    // ZIP local file header signature PK\x03\x04
+    expect(hwpx.bytes[0]).toBe(0x50);
+    expect(hwpx.bytes[1]).toBe(0x4b);
+    expect(hwpx.bytes[2]).toBe(0x03);
+    expect(hwpx.bytes[3]).toBe(0x04);
+    // First entry must be uncompressed 'mimetype' = 'application/hwp+zip'
+    const headStr = new TextDecoder().decode(hwpx.bytes.slice(0, 80));
+    expect(headStr).toContain('mimetype');
+    expect(headStr).toContain('application/hwp+zip');
+
+    // Exact 8 role names present, zero personal names
+    for (const role of ['4과학전담', '5과학전담', '6과학전담', '6학폭경감', '5체육전담', '6체육전담', '스강1', '스강2']) {
+      expect(hwpx.sectionXml).toContain(role);
+    }
+    for (const legacy of ['하윤진', '오현영', '윤원진', '김옥주', '이동화', '정문기', '한규리', '김현수']) {
+      expect(hwpx.sectionXml).not.toContain(legacy);
+    }
   });
 });

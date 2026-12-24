@@ -10,7 +10,11 @@ import {
 } from '../shared/types.ts';
 import { applyAction } from '../shared/reducer.ts';
 import { detectConflicts } from '../shared/conflicts.ts';
-import { create2026AssignedState, createInitialState } from '../shared/seed2026.ts';
+import {
+  ROLE_TEACHER_NAME_BY_ID,
+  create2026AssignedState,
+  createInitialState,
+} from '../shared/seed2026.ts';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -81,7 +85,32 @@ export class TimetableRoom extends DurableObject<Env> {
           JSON.stringify(refState),
         );
       } else {
-        // Upgrade legacy snap-2026-ref if missing real Google Sheet rooms (gym-main/futsal/powercourt) or all lessons null
+        // Upgrade legacy snap-2026-ref if missing real Google Sheet rooms or still containing personal teacher names
+        const anonymizeTeachers = (st: TimetableState): { state: TimetableState; changed: boolean } => {
+          let changed = false;
+          const teachers = st.teachers.map((t) => {
+            const roleName = ROLE_TEACHER_NAME_BY_ID[t.id];
+            if (roleName && t.name !== roleName) {
+              changed = true;
+              return { ...t, name: roleName };
+            }
+            return t;
+          });
+          return changed ? { state: { ...st, teachers }, changed: true } : { state: st, changed: false };
+        };
+
+        try {
+          const curParsed = JSON.parse(String(existing[0].value)) as TimetableState;
+          const mig = anonymizeTeachers(curParsed);
+          if (mig.changed) {
+            const vRow = this.sql.exec(`SELECT value FROM kv_state WHERE key = 'version'`).toArray();
+            const curVer = vRow.length > 0 ? Number(vRow[0].value) : 1;
+            this.saveStateAndVersion(mig.state, curVer);
+          }
+        } catch {
+          // ignore corrupted state json
+        }
+
         const refRow = this.sql
           .exec(`SELECT state_json FROM snapshots WHERE id = 'snap-2026-ref'`)
           .toArray();
@@ -93,7 +122,10 @@ export class TimetableRoom extends DurableObject<Env> {
               && parsedRef.rooms.some((r) => r.id === 'futsal-1')
               && parsedRef.rooms.some((r) => r.id === 'futsal-2');
             const hasUnassigned = parsedRef.lessons.some((l) => l.roomId === null);
-            if (hasUnassigned || !hasRealRooms) {
+            const hasLegacyName = parsedRef.teachers.some(
+              (t) => ROLE_TEACHER_NAME_BY_ID[t.id] && t.name !== ROLE_TEACHER_NAME_BY_ID[t.id],
+            );
+            if (hasUnassigned || !hasRealRooms || hasLegacyName) {
               const upgraded = build2026ReferenceSnapshotState();
               const upgradedConflicts = detectConflicts(upgraded).filter((c) => c.severity === 'error').length;
               this.sql.exec(

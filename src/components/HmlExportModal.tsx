@@ -10,6 +10,7 @@ import {
   createDefaultHmlOptions,
   generateTimetableHml,
 } from '../../shared/hmlExport.ts';
+import { generateTimetableHwpx } from '../../shared/hwpxExport.ts';
 
 interface HmlExportModalProps {
   state: TimetableState;
@@ -82,7 +83,22 @@ export function HmlExportModal({
     });
   };
 
-  const handleDownload = () => {
+  const handleDownloadHwpx = () => {
+    const result = generateTimetableHwpx(state, options);
+    const ab = result.bytes.buffer.slice(
+      result.bytes.byteOffset,
+      result.bytes.byteOffset + result.bytes.byteLength,
+    ) as ArrayBuffer;
+    const blob = new Blob([ab], { type: 'application/hwp+zip' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = result.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadHml = () => {
     const result = generateTimetableHml(state, options);
     const blob = new Blob([result.xml], { type: 'application/xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -109,10 +125,10 @@ export function HmlExportModal({
             </span>
             <div>
               <h3 className="text-base font-extrabold text-slate-900">
-                한글(.hml) 시간표 내보내기
+                한글(.hwpx) 시간표 내보내기
               </h3>
               <p className="text-xs text-slate-500">
-                원본 <span className="font-mono font-semibold">weektable.hml</span> 서식(A4 가로 · 테두리 · 음영 · 절취선)에 맞춰 저장합니다.
+                원본 <span className="font-mono font-semibold">weektable.hml</span> 서식(A4 가로 · 테두리 · 음영 · 절취선)으로 <span className="font-mono font-semibold">.hwpx</span> 파일을 저장합니다.
               </p>
             </div>
           </div>
@@ -550,7 +566,7 @@ export function HmlExportModal({
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-3">
           <span className="text-[11px] text-slate-500">
-            다운로드된 <span className="font-mono font-semibold">.hml</span> 파일은 한컴오피스 한글에서 바로 열리고 편집·인쇄됩니다.
+            다운로드된 <span className="font-mono font-semibold">.hwpx</span> 파일은 한컴오피스 한글에서 바로 열리고 편집·인쇄됩니다.
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -563,10 +579,19 @@ export function HmlExportModal({
             <button
               type="button"
               disabled={previewCards.length === 0}
-              onClick={handleDownload}
+              onClick={handleDownloadHml}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              title="구버전 HWPML(.hml) 형식으로 내려받기"
+            >
+              .hml
+            </button>
+            <button
+              type="button"
+              disabled={previewCards.length === 0}
+              onClick={handleDownloadHwpx}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
-              <Download className="h-3.5 w-3.5" /> 한글(.hml) 파일 다운로드
+              <Download className="h-3.5 w-3.5" /> 한글(.hwpx) 파일 다운로드
             </button>
           </div>
         </div>

@@ -134,7 +134,7 @@ export function IdentityModal({ currentUser, onSelect, onClose }: IdentityModalP
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={16}
-                placeholder="예: 오현영 / 과학 담당"
+                placeholder="예: 5과학전담 / 과학 담당"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
               />
             </div>

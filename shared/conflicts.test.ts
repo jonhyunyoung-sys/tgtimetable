@@ -233,23 +233,23 @@ describe('Real-clock bell schedule conflict engine', () => {
       'powercourt',
     ]);
     expect(real.lessons).toHaveLength(132);
-    expect(real.teachers.find((t) => t.id === 't-hak')?.name).toBe('김옥주');
+    expect(real.teachers.find((t) => t.id === 't-hak')?.name).toBe('6학폭경감');
 
-    // 과학실1 1순위: 윤원진(12h) + 김옥주/학폭경감강사(6h)
+    // 과학실1 1순위: 6과학전담(12h) + 6학폭경감(6h)
     expect(real.lessons.filter((l) => l.teacherId === 't-yoon').every((l) => l.roomId === 'sci-1')).toBe(true);
     expect(real.lessons.filter((l) => l.teacherId === 't-hak').every((l) => l.roomId === 'sci-1')).toBe(true);
-    // 과학실2 1순위: 오현영(18h)
+    // 과학실2 1순위: 5과학전담(18h)
     expect(real.lessons.filter((l) => l.teacherId === 't-oh').every((l) => l.roomId === 'sci-2')).toBe(true);
-    // 과학실2 2순위: 하윤진 — 오전(1~3교시, 10h) 교실 / 오후(4~5교시, 8h) 과학실2
+    // 과학실2 2순위: 4과학전담 — 오전(1~3교시, 10h) 교실 / 오후(4~5교시, 8h) 과학실2
     const haMorning = real.lessons.filter((l) => l.teacherId === 't-ha' && l.period <= 3);
     const haAfternoon = real.lessons.filter((l) => l.teacherId === 't-ha' && l.period >= 4);
     expect(haMorning).toHaveLength(10);
     expect(haMorning.every((l) => l.roomId === 'classroom')).toBe(true);
     expect(haAfternoon).toHaveLength(8);
     expect(haAfternoon.every((l) => l.roomId === 'sci-2')).toBe(true);
-    // 정문기 all in gym-1 (체육관1)
+    // 6체육전담 all in gym-1 (체육관1)
     expect(real.lessons.filter((l) => l.teacherId === 't-jung').every((l) => l.roomId === 'gym-1')).toBe(true);
-    // 이동화 월~수1 futsal-1 (풋살장1), 수2~금 gym-2 (체육관2)
+    // 5체육전담 월~수1 futsal-1 (풋살장1), 수2~금 gym-2 (체육관2)
     const lee = real.lessons.filter((l) => l.teacherId === 't-lee');
     expect(lee.every((l) => ((l.day === '월' || l.day === '화' || (l.day === '수' && l.period === 1)) ? l.roomId === 'futsal-1' : l.roomId === 'gym-2'))).toBe(true);
     // 0 unassigned & 0 conflicts across the entire school
@@ -361,7 +361,7 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(post.activeGrades).toEqual([2, 3, 4]);
     expect(post.lunchGrades).toEqual([1, 5, 6]);
 
-    // 오현영 5-1 4교시 (11:30~12:10) -> b4-pre, 하윤진 4-1 4교시 (12:20~13:00) -> b4-post
+    // 5과학전담 5-1 4교시 (11:30~12:10) -> b4-pre, 4과학전담 4-1 4교시 (12:20~13:00) -> b4-post
     expect(getLessonTimeBlockId({ grade: 5, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-pre');
     expect(getLessonTimeBlockId({ grade: 4, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-post');
     expect(getLessonTimeBlockId({ grade: 1, period: 4 }, DEFAULT_SCHEDULES)).toBe('b4-pre');
@@ -495,7 +495,7 @@ describe('Real-clock bell schedule conflict engine', () => {
     const busy = getBusyClassesAtTime(state, '화', 5, 1, []);
     expect(busy.has('5-1')).toBe(true);
     expect(busy.get('5-1')?.roomName).toBe('초등 과학실2');
-    expect(busy.get('5-1')?.teacherName).toBe('오현영');
+    expect(busy.get('5-1')?.teacherName).toBe('5과학전담');
 
     const excluded = getBusyClassesAtTime(state, '화', 5, 1, ['existing-sci']);
     expect(excluded.has('5-1')).toBe(false);

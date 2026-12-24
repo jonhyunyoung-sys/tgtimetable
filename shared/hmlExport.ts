@@ -120,14 +120,14 @@ function getShortRoomCode(roomId: string | null, roomMap: Map<string, SpecialRoo
   }
 }
 
-function formatLessonLine(
+function formatLessonLines(
   lesson: Lesson,
   mode: HmlExportMode,
   options: HmlExportOptions,
   state: TimetableState,
   teacherMap: Map<string, string>,
   roomMap: Map<string, SpecialRoom>,
-): string {
+): string[] {
   const sub = lesson.subject === 'science' ? '과학' : '체육';
   const tName =
     lesson.teacherId === HOMEROOM_TEACHER_ID
@@ -142,23 +142,27 @@ function formatLessonLine(
         ? (roomMap.get(lesson.roomId)?.shortName ?? lesson.roomId)
         : '미배정';
   const iv = options.showTime ? getLessonInterval(lesson, state.schedules) : null;
-  const timeSuffix = iv && !iv.missingTime ? ` ${iv.startStr}` : '';
+  const timeLine = iv && !iv.missingTime ? `${iv.startStr}~${iv.endStr}` : '';
+
+  const lines: string[] = [];
 
   if (mode === 'classes') {
-    const parts: string[] = [];
-    if (options.showSubject) parts.push(sub);
-    else parts.push(lesson.classLabel);
-    if (options.showRoom) parts.push(`(${rName})`);
-    if (options.showTeacher && tName) parts.push(tName);
-    return parts.join(' ') + timeSuffix;
+    lines.push(options.showSubject ? sub : lesson.classLabel);
+    if (options.showRoom) lines.push(`(${rName})`);
+    if (options.showTeacher && tName) lines.push(tName);
+    if (timeLine) lines.push(timeLine);
+    return lines;
   }
 
-  // rooms / teachers: mirrors weektable.hml format "5-2-과학"
+  // rooms / teachers: line 1 mirrors weektable.hml format "5-2-과학", extra info on clean lines below
   let main = lesson.classLabel;
   if (options.showSubject) main += `-${sub}`;
-  if (options.showRoom && mode !== 'rooms') main += `(${rName})`;
-  if (options.showTeacher && tName) main += ` ${tName}`;
-  return main + timeSuffix;
+  lines.push(main);
+
+  if (options.showRoom && mode !== 'rooms') lines.push(`(${rName})`);
+  if (options.showTeacher && mode !== 'teachers' && tName) lines.push(tName);
+  if (timeLine) lines.push(timeLine);
+  return lines;
 }
 
 function getRowSpecs(state: TimetableState, rowMode: HmlRowMode) {
@@ -226,8 +230,8 @@ export function buildHmlCards(state: TimetableState, options: HmlExportOptions):
                 getLessonInterval(a, state.schedules).startMin -
                 getLessonInterval(b, state.schedules).startMin,
             );
-          return matched.map((l) =>
-            formatLessonLine(l, 'rooms', options, state, teacherMap, roomMap),
+          return matched.flatMap((l) =>
+            formatLessonLines(l, 'rooms', options, state, teacherMap, roomMap),
           );
         }),
       }));
@@ -355,8 +359,8 @@ export function buildHmlCards(state: TimetableState, options: HmlExportOptions):
           const d = dayList[idx];
           return tLessons
             .filter((l) => l.day === d && rs.matches(l))
-            .map((l) =>
-              formatLessonLine(l, 'teachers', options, state, teacherMap, roomMap),
+            .flatMap((l) =>
+              formatLessonLines(l, 'teachers', options, state, teacherMap, roomMap),
             );
         }),
       }));
@@ -393,7 +397,7 @@ export function buildHmlCards(state: TimetableState, options: HmlExportOptions):
         const d = dayList[idx];
         return cLessons
           .filter((l) => l.day === d && rs.matches(l))
-          .map((l) => formatLessonLine(l, 'classes', options, state, teacherMap, roomMap));
+          .flatMap((l) => formatLessonLines(l, 'classes', options, state, teacherMap, roomMap));
       }),
     }));
 
@@ -499,7 +503,7 @@ function buildInnerCardTable(
       else if (isLastCol) cellBf = 12;
 
       const paraAlign = card.dense ? 3 : 1; // left align dense master cells, center normal cards
-      rowCells += `<CELL BorderFill="${cellBf}" ColAddr="${1 + ci}" ColSpan="1" Dirty="false" Editable="false" HasMargin="true" Header="false" Height="${rowH}" Protect="false" RowAddr="${rowAddr}" RowSpan="1" Width="${dayWidths[ci]}"><CELLMARGIN Bottom="28" Left="56" Right="56" Top="28"/><PARALIST LineWrap="Squeeze" LinkListID="0" LinkListIDNext="0" TextDirection="0" VertAlign="Center">${buildTextParagraphs(lines, bodyCharShape, paraAlign)}</PARALIST></CELL>`;
+      rowCells += `<CELL BorderFill="${cellBf}" ColAddr="${1 + ci}" ColSpan="1" Dirty="false" Editable="false" HasMargin="true" Header="false" Height="${rowH}" Protect="false" RowAddr="${rowAddr}" RowSpan="1" Width="${dayWidths[ci]}"><CELLMARGIN Bottom="28" Left="56" Right="56" Top="28"/><PARALIST LineWrap="Break" LinkListID="0" LinkListIDNext="0" TextDirection="0" VertAlign="Center">${buildTextParagraphs(lines, bodyCharShape, paraAlign)}</PARALIST></CELL>`;
     });
 
     rowsXml.push(`<ROW>${rowCells}</ROW>`);

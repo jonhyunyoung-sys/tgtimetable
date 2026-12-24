@@ -184,22 +184,22 @@ export function SettingsView({
             <p className="text-xs text-slate-500">초안·최종안 스냅샷을 서버에 저장하거나 Excel(CSV)·JSON·PDF로 내보내세요.</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={onPrint}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-            >
-              <Printer className="h-3.5 w-3.5" /> A4 인쇄 / PDF
-            </button>
             {onOpenHmlExport && (
               <button
                 type="button"
                 onClick={onOpenHmlExport}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
               >
-                <FileText className="h-3.5 w-3.5" /> 한글(.hml) 서식 내보내기
+                <FileText className="h-3.5 w-3.5" /> 한글(.hwpx) 내보내기
               </button>
             )}
+            <button
+              type="button"
+              onClick={onPrint}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <Printer className="h-3.5 w-3.5" /> 브라우저 인쇄
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}

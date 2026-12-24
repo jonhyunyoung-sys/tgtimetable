@@ -188,15 +188,26 @@ export const DEFAULT_SCHEDULES: Record<GradeNumber, GradeSchedule> = {
   },
 };
 
+export const ROLE_TEACHER_NAME_BY_ID: Record<string, string> = {
+  't-ha': '4과학전담',
+  't-oh': '5과학전담',
+  't-yoon': '6과학전담',
+  't-hak': '6학폭경감',
+  't-lee': '5체육전담',
+  't-jung': '6체육전담',
+  't-han': '스강1',
+  't-kim': '스강2',
+};
+
 export const DEFAULT_TEACHERS_2026: Teacher[] = [
-  { id: 't-ha', name: '하윤진', subject: 'science', targetHours: 18, note: '4학년 과학 (과학실2 2순위 · 오전 교실/오후 과학실2)' },
-  { id: 't-oh', name: '오현영', subject: 'science', targetHours: 18, note: '5학년 과학 (과학실2 1순위)' },
-  { id: 't-yoon', name: '윤원진', subject: 'science', targetHours: 12, note: '6학년 과학 (과학실1 1순위)' },
-  { id: 't-hak', name: '김옥주', subject: 'science', targetHours: 6, note: '6학년 과학 · 학폭경감강사 (과학실1 1순위)' },
-  { id: 't-lee', name: '이동화', subject: 'pe', targetHours: 18, note: '5학년 체육 전담' },
-  { id: 't-jung', name: '정문기', subject: 'pe', targetHours: 18, note: '6학년 체육 전담' },
-  { id: 't-han', name: '한규리스강1', subject: 'pe', targetHours: 21, note: '3~4학년 스포츠강사1' },
-  { id: 't-kim', name: '김현수스강2', subject: 'pe', targetHours: 21, note: '4~6학년 스포츠강사2' },
+  { id: 't-ha', name: '4과학전담', subject: 'science', targetHours: 18, note: '4학년 과학 (과학실2 2순위 · 오전 교실/오후 과학실2)' },
+  { id: 't-oh', name: '5과학전담', subject: 'science', targetHours: 18, note: '5학년 과학 (과학실2 1순위)' },
+  { id: 't-yoon', name: '6과학전담', subject: 'science', targetHours: 12, note: '6학년 과학 (과학실1 1순위)' },
+  { id: 't-hak', name: '6학폭경감', subject: 'science', targetHours: 6, note: '6학년 과학 · 학폭경감강사 (과학실1 1순위)' },
+  { id: 't-lee', name: '5체육전담', subject: 'pe', targetHours: 18, note: '5학년 체육 전담' },
+  { id: 't-jung', name: '6체육전담', subject: 'pe', targetHours: 18, note: '6학년 체육 전담' },
+  { id: 't-han', name: '스강1', subject: 'pe', targetHours: 21, note: '3~4학년 스포츠강사1' },
+  { id: 't-kim', name: '스강2', subject: 'pe', targetHours: 21, note: '4~6학년 스포츠강사2' },
 ];
 
 type RawLessonTuple = [DayOfWeek, number, string, string?];
@@ -224,7 +235,7 @@ function expandTeacherLessons(
 // Actual 2026 2학기 specialist science & PE slots from Google Sheet (1EV23cv3pcoSEhXhkcn6rcxjj8vZB2uTVpWKlQD3CMXs)
 export function build2026Lessons(): Lesson[] {
   return [
-    // 하윤진: 과학실2 2순위 (오전 교실 / 오후 과학실2)
+    // 4과학전담: 과학실2 2순위 (오전 교실 / 오후 과학실2)
     ...expandTeacherLessons('t-ha', 'science', [
       ['월', 2, '4-9', 'classroom'], ['월', 3, '4-9', 'classroom'], ['월', 4, '4-1', 'sci-2'], ['월', 5, '4-1', 'sci-2'],
       ['화', 1, '4-8', 'classroom'], ['화', 2, '4-8', 'classroom'], ['화', 4, '4-2', 'sci-2'], ['화', 5, '4-2', 'sci-2'],
@@ -232,7 +243,7 @@ export function build2026Lessons(): Lesson[] {
       ['목', 2, '4-4', 'classroom'], ['목', 3, '4-4', 'classroom'], ['목', 4, '4-3', 'sci-2'], ['목', 5, '4-3', 'sci-2'],
       ['금', 1, '4-7', 'classroom'], ['금', 2, '4-7', 'classroom'],
     ]),
-    // 오현영: 과학실2 1순위
+    // 5과학전담: 과학실2 1순위
     ...expandTeacherLessons('t-oh', 'science', [
       ['월', 3, '5-1', 'sci-2'], ['월', 4, '5-1', 'sci-2'],
       ['화', 1, '5-2', 'sci-2'], ['화', 2, '5-2', 'sci-2'], ['화', 3, '5-5', 'sci-2'], ['화', 4, '5-5', 'sci-2'],
@@ -240,19 +251,19 @@ export function build2026Lessons(): Lesson[] {
       ['목', 1, '5-6', 'sci-2'], ['목', 2, '5-6', 'sci-2'], ['목', 3, '5-8', 'sci-2'], ['목', 4, '5-8', 'sci-2'],
       ['금', 1, '5-3', 'sci-2'], ['금', 2, '5-3', 'sci-2'], ['금', 3, '5-7', 'sci-2'], ['금', 4, '5-7', 'sci-2'],
     ]),
-    // 윤원진: 과학실1 1순위
+    // 6과학전담: 과학실1 1순위
     ...expandTeacherLessons('t-yoon', 'science', [
       ['월', 3, '6-1', 'sci-1'], ['월', 4, '6-1', 'sci-1'],
       ['화', 1, '6-2', 'sci-1'], ['화', 2, '6-2', 'sci-1'], ['화', 3, '6-3', 'sci-1'], ['화', 4, '6-3', 'sci-1'],
       ['수', 1, '6-4', 'sci-1'], ['수', 2, '6-4', 'sci-1'], ['수', 3, '6-6', 'sci-1'], ['수', 4, '6-6', 'sci-1'],
       ['목', 1, '6-7', 'sci-1'], ['목', 2, '6-7', 'sci-1'],
     ]),
-    // 김옥주(학폭경감강사): 과학실1 1순위
+    // 6학폭경감: 과학실1 1순위
     ...expandTeacherLessons('t-hak', 'science', [
       ['목', 3, '6-9', 'sci-1'], ['목', 4, '6-9', 'sci-1'],
       ['금', 1, '6-8', 'sci-1'], ['금', 2, '6-8', 'sci-1'], ['금', 3, '6-5', 'sci-1'], ['금', 4, '6-5', 'sci-1'],
     ]),
-    // 이동화: 2학기 실제 학급 + 월~수1 풋살장1, 수2~금 체육관2
+    // 5체육전담: 2학기 실제 학급 + 월~수1 풋살장1, 수2~금 체육관2
     ...expandTeacherLessons('t-lee', 'pe', [
       ['월', 1, '5-1', 'futsal-1'], ['월', 2, '5-2', 'futsal-1'], ['월', 3, '5-5', 'futsal-1'], ['월', 4, '5-4', 'futsal-1'],
       ['화', 1, '5-9', 'futsal-1'], ['화', 2, '5-6', 'futsal-1'], ['화', 3, '5-7', 'futsal-1'], ['화', 4, '5-8', 'futsal-1'],
@@ -260,7 +271,7 @@ export function build2026Lessons(): Lesson[] {
       ['목', 1, '5-4', 'gym-2'], ['목', 2, '5-8', 'gym-2'], ['목', 3, '5-6', 'gym-2'], ['목', 4, '5-7', 'gym-2'],
       ['금', 3, '5-9', 'gym-2'], ['금', 4, '5-3', 'gym-2'],
     ]),
-    // 정문기: 2학기 실제 학급 + 체육관1
+    // 6체육전담: 2학기 실제 학급 + 체육관1
     ...expandTeacherLessons('t-jung', 'pe', [
       ['월', 1, '6-1', 'gym-1'], ['월', 2, '6-2', 'gym-1'], ['월', 3, '6-3', 'gym-1'], ['월', 4, '6-4', 'gym-1'],
       ['화', 1, '6-5', 'gym-1'], ['화', 2, '6-6', 'gym-1'], ['화', 3, '6-7', 'gym-1'], ['화', 4, '6-8', 'gym-1'],
@@ -268,6 +279,7 @@ export function build2026Lessons(): Lesson[] {
       ['목', 1, '6-9', 'gym-1'], ['목', 2, '6-3', 'gym-1'], ['목', 3, '6-2', 'gym-1'], ['목', 4, '6-1', 'gym-1'],
       ['금', 3, '6-7', 'gym-1'], ['금', 4, '6-8', 'gym-1'],
     ]),
+    // 스강1
     ...expandTeacherLessons('t-han', 'pe', [
       ['월', 1, '4-1'], ['월', 2, '4-2'], ['월', 3, '4-3'], ['월', 4, '3-1'],
       ['화', 1, '4-4'], ['화', 2, '4-5'], ['화', 3, '4-6'], ['화', 4, '3-2'],
@@ -275,7 +287,7 @@ export function build2026Lessons(): Lesson[] {
       ['목', 1, '4-스강'], ['목', 2, '4-스강'], ['목', 3, '3-스강'], ['목', 4, '3-4'], ['목', 5, '3-스강'],
       ['금', 1, '3-6'], ['금', 2, '3-7'], ['금', 3, '3-스강'], ['금', 4, '3-5'],
     ]),
-    // 김현수스강2: 2학기 이동화·정문기 교체 보완 슬롯 (전교 학급 중복 0건)
+    // 스강2: 2학기 5체육전담·6체육전담 교체 보완 슬롯 (전교 학급 중복 0건)
     ...expandTeacherLessons('t-kim', 'pe', [
       ['월', 1, '5-8'], ['월', 2, '5-3'], ['월', 3, '5-7'], ['월', 4, '5-6'],
       ['화', 1, '5-4'], ['화', 2, '5-5'], ['화', 3, '5-2'], ['화', 4, '5-1'],
@@ -349,7 +361,7 @@ export function autoAssignRooms(
       continue;
     }
 
-    // 하윤진 (과학실2 2순위): 오전(1~3교시) 교실 우선
+    // 4과학전담 (과학실2 2순위): 오전(1~3교시) 교실 우선
     if (lesson.teacherId === 't-ha' && lesson.period <= 3) {
       lessons[idx].roomId = 'classroom';
       continue;
@@ -400,7 +412,7 @@ export function autoAssignRooms(
           if (roomId === 'gym-1') base += 2;
         }
         if (lesson.subject === 'science') {
-          // 과학실1 1순위: 윤원진·김옥주(학폭경감) / 과학실2 1순위: 오현영 / 과학실2 2순위(오후): 하윤진
+          // 과학실1 1순위: 6과학전담·6학폭경감 / 과학실2 1순위: 5과학전담 / 과학실2 2순위(오후): 4과학전담
           if ((lesson.teacherId === 't-yoon' || lesson.teacherId === 't-hak') && roomId === 'sci-1') base += 20;
           if (lesson.teacherId === 't-oh' && roomId === 'sci-2') base += 20;
           if (lesson.teacherId === 't-ha' && roomId === 'sci-2') base += 15;
@@ -449,7 +461,7 @@ export function create2026AssignedState(): TimetableState {
         authorName: '시스템',
         authorColor: '#0D9488',
         tag: '과학실',
-        text: '과학실 우선권 반영 완료: 과학실1 1순위 윤원진·김옥주(학폭경감강사), 과학실2 1순위 오현영, 과학실2 2순위 하윤진(오전 1~3교시 교실 10h / 오후 4~5교시 과학실2 8h). 전교 132시간 충돌·미배정 0건.',
+        text: '과학실 우선권 반영 완료: 과학실1 1순위 6과학전담·6학폭경감, 과학실2 1순위 5과학전담, 과학실2 2순위 4과학전담(오전 1~3교시 교실 10h / 오후 4~5교시 과학실2 8h). 전교 132시간 충돌·미배정 0건.',
         createdAt: new Date().toISOString(),
         resolved: false,
       },

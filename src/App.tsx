@@ -260,10 +260,10 @@ export function App() {
               type="button"
               onClick={() => setShowHmlExport(true)}
               className="hidden items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 transition hover:border-slate-500 hover:bg-slate-50 sm:inline-flex"
-              title="weektable.hml 서식으로 한글(.hml) 시간표 내보내기"
+              title="weektable 서식으로 한글(.hwpx) 시간표 내보내기"
             >
               <FileText className="h-3.5 w-3.5 text-slate-600" />
-              <span>한글(.hml)</span>
+              <span>한글(.hwpx)</span>
             </button>
 
             {/* Conflict summary pill */}
