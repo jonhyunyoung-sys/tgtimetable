@@ -87,7 +87,12 @@ export function PeriodBatchAssignModal({
   );
 
   const occupiedTeacherIds = useMemo(
-    () => new Set(draftLessons.filter((l) => l.roomId !== null).map((l) => l.teacherId)),
+    () =>
+      new Set(
+        draftLessons
+          .filter((l) => l.roomId !== null && Boolean(l.teacherId))
+          .map((l) => l.teacherId),
+      ),
     [draftLessons],
   );
 
@@ -132,22 +137,25 @@ export function PeriodBatchAssignModal({
     return allowedGrades.includes(preferred) ? preferred : allowedGrades[0];
   };
 
-  const handleAddNewLessonToRoom = (room: SpecialRoom) => {
-    const categoryTeachers = state.teachers.filter((t) => t.subject === room.category);
-    const freeTeacher =
-      categoryTeachers.find((t) => !occupiedTeacherIds.has(t.id)) ??
-      categoryTeachers[0] ??
-      state.teachers[0];
-    if (!freeTeacher) return;
+  const pickFirstAvailableClass = (grade: GradeNumber): string => {
+    const busy = getBusyClassesAtTime(draftState, day, grade, period, []);
+    const count = state.schedules[grade]?.classCount ?? 7;
+    for (let i = 1; i <= count; i++) {
+      const label = `${grade}-${i}`;
+      if (!busy.has(label)) return label;
+    }
+    return `${grade}-1`;
+  };
 
+  const handleAddNewLessonToRoom = (room: SpecialRoom) => {
     const defaultGrade = pickDefaultGrade(room.category);
     const newLesson: Lesson = {
       id: makeLessonId(),
-      teacherId: freeTeacher.id,
+      teacherId: '',
       day,
       period,
       grade: defaultGrade,
-      classLabel: `${defaultGrade}-1`,
+      classLabel: pickFirstAvailableClass(defaultGrade),
       subject: room.category,
       roomId: room.id,
     };
@@ -156,18 +164,15 @@ export function PeriodBatchAssignModal({
   };
 
   const handleAddNewLessonToClassroom = () => {
-    const freeTeacher =
-      state.teachers.find((t) => !occupiedTeacherIds.has(t.id)) ?? state.teachers[0];
-    if (!freeTeacher) return;
-    const defaultGrade = pickDefaultGrade(freeTeacher.subject);
+    const defaultGrade = pickDefaultGrade('science');
     const newLesson: Lesson = {
       id: makeLessonId(),
-      teacherId: freeTeacher.id,
+      teacherId: '',
       day,
       period,
       grade: defaultGrade,
-      classLabel: `${defaultGrade}-1`,
-      subject: freeTeacher.subject,
+      classLabel: pickFirstAvailableClass(defaultGrade),
+      subject: 'science',
       roomId: 'classroom',
     };
     setDraftLessons((prev) => [...prev, newLesson]);
@@ -206,22 +211,22 @@ export function PeriodBatchAssignModal({
           hasRowError ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-slate-50/60'
         }`}
       >
+        {/* Class-first order: 과목 → 학년 → 학급 → 교사(선택) */}
         <select
-          value={lesson.teacherId}
-          onChange={(e) => {
-            const t = teacherMap.get(e.target.value);
+          value={lesson.subject}
+          onChange={(e) =>
             handleUpdateDraft(lesson.id, {
-              teacherId: e.target.value,
-              subject: t?.subject ?? lesson.subject,
-            });
-          }}
-          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+              subject: e.target.value as 'science' | 'pe',
+            })
+          }
+          className={`rounded-md border px-1.5 py-1 text-xs font-bold ${
+            lesson.subject === 'science'
+              ? 'border-teal-300 bg-teal-50 text-teal-900'
+              : 'border-orange-300 bg-orange-50 text-orange-900'
+          }`}
         >
-          {state.teachers.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} ({t.subject === 'science' ? '과' : '체'})
-            </option>
-          ))}
+          <option value="science">과학</option>
+          <option value="pe">체육</option>
         </select>
 
         <select
@@ -268,6 +273,30 @@ export function PeriodBatchAssignModal({
           {!classOpts.includes(lesson.classLabel) && (
             <option value="__custom">{lesson.classLabel}</option>
           )}
+        </select>
+
+        <select
+          value={lesson.teacherId}
+          onChange={(e) => {
+            const t = e.target.value ? teacherMap.get(e.target.value) : undefined;
+            handleUpdateDraft(lesson.id, {
+              teacherId: e.target.value,
+              subject: t?.subject ?? lesson.subject,
+            });
+          }}
+          className={`rounded-md border px-2 py-1 text-xs font-medium ${
+            lesson.teacherId
+              ? 'border-slate-300 bg-white text-slate-800'
+              : 'border-dashed border-amber-300 bg-amber-50/70 text-amber-900'
+          }`}
+          title={occupiedTeacherIds.has(lesson.teacherId) ? '교사 배정됨' : '교사 미배정 가능'}
+        >
+          <option value="">교사 미정</option>
+          {state.teachers.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} ({t.subject === 'science' ? '과' : '체'})
+            </option>
+          ))}
         </select>
 
         <span
@@ -455,7 +484,7 @@ export function PeriodBatchAssignModal({
                                 >
                                   <span>{u.classLabel}</span>
                                   <span className="font-normal text-slate-500">
-                                    {teacherMap.get(u.teacherId)?.name} · {iv.startStr}
+                                    {u.teacherId ? teacherMap.get(u.teacherId)?.name : '교사 미정'} · {iv.startStr}
                                   </span>
                                 </button>
                               );
@@ -466,7 +495,7 @@ export function PeriodBatchAssignModal({
 
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] text-slate-600">
-                          또는 빈 교사로 새 수업을 바로 추가
+                          또는 학년·반부터 새 수업을 바로 추가 (교사 나중에 배정)
                         </span>
                         <button
                           type="button"
@@ -545,7 +574,7 @@ export function PeriodBatchAssignModal({
                                 >
                                   <span>{u.classLabel}</span>
                                   <span className="font-normal text-slate-500">
-                                    {teacherMap.get(u.teacherId)?.name} · {iv.startStr}
+                                    {u.teacherId ? teacherMap.get(u.teacherId)?.name : '교사 미정'} · {iv.startStr}
                                   </span>
                                 </button>
                               );
@@ -555,7 +584,7 @@ export function PeriodBatchAssignModal({
                       )}
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] text-slate-600">
-                          또는 교실 수업 바로 추가 (상한 없음)
+                          또는 교실 수업 바로 추가 (교사 나중에 배정)
                         </span>
                         <button
                           type="button"
@@ -587,7 +616,7 @@ export function PeriodBatchAssignModal({
                     >
                       <span>{u.classLabel}</span>
                       <span className="text-slate-500">
-                        {teacherMap.get(u.teacherId)?.name} ({u.subject === 'science' ? '과' : '체'}) · {iv.startStr}
+                        {u.teacherId ? `${teacherMap.get(u.teacherId)?.name} ` : '교사 미정 '}({u.subject === 'science' ? '과' : '체'}) · {iv.startStr}
                       </span>
                     </span>
                   );

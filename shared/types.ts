@@ -167,6 +167,7 @@ export type TimetableAction =
       targetPeriod: number;
     }
   | { type: 'ASSIGN_ROOM'; lessonId: string; roomId: RoomId }
+  | { type: 'ASSIGN_TEACHER_BULK'; lessonIds: string[]; teacherId: string }
   | { type: 'AUTO_ASSIGN_ROOMS'; onlyUnassigned?: boolean }
   | { type: 'CLEAR_ALL_ROOMS' }
   | { type: 'UPSERT_TEACHER'; teacher: Teacher }

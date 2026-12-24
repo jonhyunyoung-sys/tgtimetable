@@ -19,6 +19,7 @@ import {
   createInitialState,
 } from './seed2026.ts';
 import { applyAction } from './reducer.ts';
+import { DEFAULT_PLAN_2027_CONFIG, build2027Plan, computePlan2027Stats } from './plan2027.ts';
 import { Lesson, TimetableState } from './types.ts';
 
 function makeEmptyState(lessons: Lesson[]): TimetableState {
@@ -492,5 +493,104 @@ describe('Real-clock bell schedule conflict engine', () => {
 
     const excluded = getBusyClassesAtTime(state, '화', 5, 1, ['existing-sci']);
     expect(excluded.has('5-1')).toBe(false);
+  });
+
+  it('unassigned teacherId="" skips teacher_overlap and same-class consecutive room_tight_gap while enforcing real conflicts', () => {
+    const state = makeEmptyState([
+      { id: 'u1', teacherId: '', day: '월', period: 3, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'sci-1' },
+      { id: 'u2', teacherId: '', day: '월', period: 4, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'sci-1' },
+      { id: 'u3', teacherId: '', day: '월', period: 3, grade: 6, classLabel: '6-1', subject: 'science', roomId: 'sci-2' },
+    ]);
+    expect(detectConflicts(state)).toHaveLength(0);
+
+    // Real class_overlap still blocked even when teacherId is ''
+    const dupClass: Lesson = {
+      id: 'dup',
+      teacherId: '',
+      day: '월',
+      period: 3,
+      grade: 5,
+      classLabel: '5-1',
+      subject: 'pe',
+      roomId: 'gym-1',
+    };
+    const res = checkLessonPlacement(state, [dupClass], []);
+    expect(res.ok).toBe(false);
+    expect(res.blocking.some((c) => c.type === 'class_overlap')).toBe(true);
+
+    // ASSIGN_TEACHER_BULK updates targeted lessons
+    const assigned = applyAction(state, {
+      type: 'ASSIGN_TEACHER_BULK',
+      lessonIds: ['u1', 'u2'],
+      teacherId: 't-oh',
+    });
+    expect(assigned.lessons.find((l) => l.id === 'u1')?.teacherId).toBe('t-oh');
+    expect(assigned.lessons.find((l) => l.id === 'u3')?.teacherId).toBe('');
+  });
+
+  it('build2027Plan produces 0 conflicts, fair 4th-grade science labs, and 0 futsal overlaps for default 2027 rules', () => {
+    const base = createInitialState();
+    const plan = build2027Plan(base, DEFAULT_PLAN_2027_CONFIG);
+    const conflicts = detectConflicts(plan);
+    const stats = computePlan2027Stats(plan);
+
+    expect(plan.year).toBe(2027);
+    expect(plan.schedules[6].classCount).toBe(10);
+    expect(plan.schedules[5].classCount).toBe(9);
+    expect(plan.schedules[4].classCount).toBe(7);
+
+    // Every generated lesson starts with unassigned teacher
+    expect(plan.lessons.every((l) => l.teacherId === '')).toBe(true);
+    expect(stats.unassignedTeacherCount).toBe(plan.lessons.length);
+
+    // Zero errors and zero warnings
+    expect(conflicts.filter((c) => c.severity === 'error')).toHaveLength(0);
+    expect(conflicts.filter((c) => c.severity === 'warning')).toHaveLength(0);
+
+    // 6th (10) & 5th (9): Science 2 lab consecutive + 1 classroom; PE 2 gym + 1 futsal
+    for (const cls of stats.byClass.filter((c) => c.grade === 6 || c.grade === 5)) {
+      expect(cls.sciLab).toBe(2);
+      expect(cls.sciClassroom).toBe(1);
+      expect(cls.peGym).toBe(2);
+      expect(cls.peFutsal).toBe(1);
+      expect(cls.totalLessons).toBe(6);
+
+      const labLessons = plan.lessons.filter(
+        (l) => l.classLabel === cls.classLabel && l.subject === 'science' && l.roomId !== 'classroom',
+      );
+      expect(labLessons).toHaveLength(2);
+      expect(labLessons[0].day).toBe(labLessons[1].day);
+      expect(labLessons[0].roomId).toBe(labLessons[1].roomId);
+      expect(Math.abs(labLessons[0].period - labLessons[1].period)).toBe(1);
+    }
+
+    // 4th (7): Science 3 total, fair lab distribution (spread === 0), PE deferred (0)
+    for (const cls of stats.byClass.filter((c) => c.grade === 4)) {
+      expect(cls.sciLab + cls.sciClassroom).toBe(3);
+      expect(cls.peGym).toBe(0);
+      expect(cls.peFutsal).toBe(0);
+    }
+    expect(stats.grade4LabSpread).toBeLessThanOrEqual(1);
+    expect(stats.grade4LabSpread).toBe(0);
+
+    // Futsal single occupancy preferred → 0 overlaps for 19 classes (10 + 9)
+    expect(stats.futsalLessonsCount).toBe(19);
+    expect(stats.futsalOverlapCount).toBe(0);
+    expect(stats.futsalSingleCount).toBe(19);
+  });
+
+  it('build2027Plan allows futsal simultaneous equity overlap fallback when demand exceeds single slots', () => {
+    const base = createInitialState();
+    const big = build2027Plan(base, {
+      classCounts: { 4: 10, 5: 12, 6: 12 },
+      includeGrade4Pe: true,
+    });
+    const stats = computePlan2027Stats(big);
+    const errors = detectConflicts(big).filter((c) => c.severity === 'error');
+
+    expect(errors).toHaveLength(0);
+    // 34 classes all get 1 futsal lesson even though single non-overlapping slots are limited
+    expect(stats.futsalLessonsCount).toBe(34);
+    expect(stats.futsalOverlapCount).toBeGreaterThan(0);
   });
 });

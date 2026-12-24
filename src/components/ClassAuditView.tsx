@@ -331,7 +331,9 @@ export function ClassAuditView({
                                     >
                                       <div className="flex items-center justify-between text-xs font-bold">
                                         <span>{l.subject === 'science' ? '과학' : '체육'}</span>
-                                        <span className="text-[10px] font-medium">{t?.name}</span>
+                                        <span className="text-[10px] font-medium">
+                                          {t?.name ?? '교사 미정'}
+                                        </span>
                                       </div>
                                       <div className="mt-0.5 text-[10px]">
                                         {l.roomId === null

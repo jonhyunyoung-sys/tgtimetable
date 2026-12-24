@@ -39,6 +39,8 @@ import { CollabSidebar } from './components/CollabSidebar.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { PrintSheet } from './components/PrintSheet.tsx';
 import { ClassCountModal } from './components/ClassCountModal.tsx';
+import { Plan2027BuilderModal } from './components/Plan2027BuilderModal.tsx';
+import { TeacherBulkAssignModal } from './components/TeacherBulkAssignModal.tsx';
 
 type ActiveTab = 'timeline' | 'rooms' | 'teachers' | 'classes' | 'settings';
 
@@ -64,6 +66,8 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [editorDraft, setEditorDraft] = useState<LessonEditorDraft | null>(null);
   const [showClassCountModal, setShowClassCountModal] = useState<boolean>(false);
+  const [show2027Builder, setShow2027Builder] = useState<boolean>(false);
+  const [showTeacherAssign, setShowTeacherAssign] = useState<boolean>(false);
 
   const boardId = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -333,9 +337,9 @@ export function App() {
                 onSelectDay={setSelectedDay}
                 onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
                 onAddAtRoom={(day, roomId, subject: SubjectType) => {
-                  const defaultTeacher = state.teachers.find((t) => t.subject === subject);
                   handleOpenEditor({
-                    teacherId: defaultTeacher?.id,
+                    teacherId: '',
+                    subject,
                     day,
                     roomId,
                     defaultDoubleBlock: subject === 'science',
@@ -357,9 +361,9 @@ export function App() {
                 onAddAtRoomPeriod={(day, period, roomId, defaultGrade, block) => {
                   const room = state.rooms.find((r) => r.id === roomId);
                   const subject = room?.category ?? 'science';
-                  const defaultTeacher = state.teachers.find((t) => t.subject === subject);
                   handleOpenEditor({
-                    teacherId: defaultTeacher?.id,
+                    teacherId: '',
+                    subject,
                     day,
                     period,
                     grade: defaultGrade,
@@ -382,6 +386,8 @@ export function App() {
                     '2026 올해 자료(특별실 자동배정) 반영',
                   )
                 }
+                onOpen2027Builder={() => setShow2027Builder(true)}
+                onOpenTeacherAssign={() => setShowTeacherAssign(true)}
               />
             )}
 
@@ -415,6 +421,7 @@ export function App() {
                 onBlockedAction={collab.notifyError}
                 onAutoAssign={handleAutoAssign}
                 onAddTeacher={() => setTab('settings')}
+                onOpenTeacherAssign={() => setShowTeacherAssign(true)}
               />
             )}
 
@@ -545,6 +552,30 @@ export function App() {
           onSetClassCount={handleSetClassCount}
           onPruneExcessClasses={handlePruneExcessClasses}
           onClose={() => setShowClassCountModal(false)}
+        />
+      )}
+
+      {/* 2027 Class-First Builder Modal */}
+      {show2027Builder && (
+        <Plan2027BuilderModal
+          baseState={state}
+          onApply={(nextState, summary) => {
+            collab.dispatch({ type: 'REPLACE_STATE', state: nextState }, summary);
+            setShow2027Builder(false);
+          }}
+          onClose={() => setShow2027Builder(false)}
+        />
+      )}
+
+      {/* Teacher Bulk Assignment Modal */}
+      {showTeacherAssign && (
+        <TeacherBulkAssignModal
+          state={state}
+          onApply={(changedLessons, summary) => {
+            collab.dispatch({ type: 'UPSERT_LESSONS_BATCH', lessons: changedLessons }, summary);
+            setShowTeacherAssign(false);
+          }}
+          onClose={() => setShowTeacherAssign(false)}
         />
       )}
     </>

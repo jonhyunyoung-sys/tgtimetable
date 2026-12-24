@@ -9,9 +9,15 @@ import {
   PERIODS,
   RoomId,
   SpecialRoom,
+  Teacher,
   TimeBlock,
   TimetableState,
 } from './types.ts';
+
+export function formatTeacherName(teacherId: string, teacherMap: Map<string, Teacher>): string {
+  if (!teacherId) return '교사 미정';
+  return teacherMap.get(teacherId)?.name ?? teacherId;
+}
 
 export function formatRoomName(roomId: RoomId, roomMap: Map<string, SpecialRoom>): string {
   if (roomId === null) return '미배정';
@@ -121,7 +127,7 @@ export function detectConflicts(state: TimetableState): Conflict[] {
 
   for (const lesson of state.lessons) {
     const iv = getLessonInterval(lesson, state.schedules);
-    const teacherName = teacherMap.get(lesson.teacherId)?.name ?? lesson.teacherId;
+    const teacherName = formatTeacherName(lesson.teacherId, teacherMap);
 
     if (iv.missingTime || iv.outOfBounds) {
       const maxP = state.schedules[lesson.grade]?.maxPeriods[lesson.day] ?? 0;
@@ -263,7 +269,7 @@ export function detectConflicts(state: TimetableState): Conflict[] {
           const key = ids.join(',');
           const labels = active.map(
             (a) =>
-              `${a.lesson.classLabel}(${teacherMap.get(a.lesson.teacherId)?.name ?? ''}, ${a.startStr}~${a.endStr})`,
+              `${a.lesson.classLabel}(${formatTeacherName(a.lesson.teacherId, teacherMap)}, ${a.startStr}~${a.endStr})`,
           );
           if (openSeg && openSeg.endMin === s && openSeg.key === key) {
             openSeg.endMin = t;
@@ -324,8 +330,12 @@ export function detectConflicts(state: TimetableState): Conflict[] {
           const gap = b.startMin - a.endMin;
           if (gap >= 5) break; // sorted by startMin, further ones only later
           if (gap < 0) continue; // overlap is handled above
-          // Skip same teacher + same class (consecutive block like 4-7 4~5교시)
-          if (a.lesson.teacherId === b.lesson.teacherId && a.lesson.classLabel === b.lesson.classLabel) {
+          // Skip same class + same subject consecutive block (also when teacher is unassigned '')
+          if (
+            a.lesson.classLabel === b.lesson.classLabel &&
+            a.lesson.subject === b.lesson.subject &&
+            (!a.lesson.teacherId || !b.lesson.teacherId || a.lesson.teacherId === b.lesson.teacherId)
+          ) {
             continue;
           }
           // Skip if room capacity allows seamless swap (only warn if combined active >= cap + 1 would occur during overlap)
@@ -348,9 +358,10 @@ export function detectConflicts(state: TimetableState): Conflict[] {
       }
     }
 
-    // 2. Teacher overlap check (real clock time)
+    // 2. Teacher overlap check (real clock time) — skip unassigned teacherId === ''
     const byTeacher = new Map<string, PositionedEntry[]>();
     for (const e of entries) {
+      if (!e.lesson.teacherId) continue;
       if (!byTeacher.has(e.lesson.teacherId)) byTeacher.set(e.lesson.teacherId, []);
       byTeacher.get(e.lesson.teacherId)!.push(e);
     }
@@ -397,8 +408,8 @@ export function detectConflicts(state: TimetableState): Conflict[] {
           if (b.startMin >= a.endMin) break;
           const ovStart = Math.max(a.startMin, b.startMin);
           const ovEnd = Math.min(a.endMin, b.endMin);
-          const tA = teacherMap.get(a.lesson.teacherId)?.name ?? '';
-          const tB = teacherMap.get(b.lesson.teacherId)?.name ?? '';
+          const tA = formatTeacherName(a.lesson.teacherId, teacherMap);
+          const tB = formatTeacherName(b.lesson.teacherId, teacherMap);
           const roomA = formatRoomName(a.lesson.roomId, roomMap);
           const roomB = formatRoomName(b.lesson.roomId, roomMap);
           conflicts.push({
@@ -500,7 +511,7 @@ export function getRoomAvailability(
       if (iv.startMin < targetIv.endMin && iv.endMin > targetIv.startMin) {
         overlapping.push({
           lesson: l,
-          teacherName: teacherMap.get(l.teacherId)?.name ?? '',
+          teacherName: formatTeacherName(l.teacherId, teacherMap),
           startStr: iv.startStr,
           endStr: iv.endStr,
         });
@@ -511,10 +522,9 @@ export function getRoomAvailability(
         const gap = gapAfter >= 0 ? gapAfter : gapBefore;
         if (gap >= 0 && gap < 5) {
           const isSameConsecutive =
-            ignoreTeacherIdForGap &&
             ignoreClassLabelForGap &&
-            l.teacherId === ignoreTeacherIdForGap &&
-            l.classLabel === ignoreClassLabelForGap;
+            l.classLabel === ignoreClassLabelForGap &&
+            (!ignoreTeacherIdForGap || !l.teacherId || l.teacherId === ignoreTeacherIdForGap);
           if (!isSameConsecutive) {
             tightGapLessons.push({
               lesson: l,
@@ -693,7 +703,7 @@ export function getBusyClassesAtTime(
         result.set(key, {
           lesson: l,
           roomName: formatRoomName(l.roomId, roomMap),
-          teacherName: teacherMap.get(l.teacherId)?.name ?? l.teacherId,
+          teacherName: formatTeacherName(l.teacherId, teacherMap),
           startStr: iv.startStr,
           endStr: iv.endStr,
         });

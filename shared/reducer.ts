@@ -96,6 +96,17 @@ export function applyAction(
       };
     }
 
+    case 'ASSIGN_TEACHER_BULK': {
+      const idSet = new Set(action.lessonIds);
+      return {
+        ...state,
+        lessons: state.lessons.map((l) =>
+          idSet.has(l.id) ? { ...l, teacherId: action.teacherId } : l,
+        ),
+        updatedAt: now,
+      };
+    }
+
     case 'AUTO_ASSIGN_ROOMS': {
       return autoAssignRooms(state, action.onlyUnassigned ?? true);
     }
@@ -123,7 +134,9 @@ export function applyAction(
       return {
         ...state,
         teachers: state.teachers.filter((t) => t.id !== action.teacherId),
-        lessons: state.lessons.filter((l) => l.teacherId !== action.teacherId),
+        lessons: state.lessons.map((l) =>
+          l.teacherId === action.teacherId ? { ...l, teacherId: '' } : l,
+        ),
         updatedAt: now,
       };
     }

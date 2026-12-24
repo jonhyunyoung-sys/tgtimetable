@@ -126,7 +126,7 @@ export function PrintSheet({ state }: PrintSheetProps) {
                                 <div key={l.id} className="leading-tight">
                                   <span className="font-bold">{l.classLabel}</span>{' '}
                                   <span className="text-[8px] text-slate-600">
-                                    {teacherMap.get(l.teacherId)?.name}
+                                    {teacherMap.get(l.teacherId)?.name ?? '교사 미정'}
                                   </span>
                                   <div className="text-[7.5px] text-slate-500">{iv.startStr}</div>
                                 </div>
@@ -187,7 +187,7 @@ export function PrintSheet({ state }: PrintSheetProps) {
                                 <div key={l.id} className="leading-tight">
                                   <span className="font-bold">{l.classLabel}</span>{' '}
                                   <span className="text-[8px] text-slate-600">
-                                    {teacherMap.get(l.teacherId)?.name}
+                                    {teacherMap.get(l.teacherId)?.name ?? '교사 미정'}
                                   </span>
                                   <div className="text-[7.5px] text-slate-500">{iv.startStr}</div>
                                 </div>

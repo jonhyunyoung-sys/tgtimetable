@@ -620,7 +620,7 @@ export function TimelineView({
                             setDragOverColId(null);
                           }}
                           onMouseEnter={() => {
-                            setHoverTeacherId(b.lesson.teacherId);
+                            if (b.lesson.teacherId) setHoverTeacherId(b.lesson.teacherId);
                             setHoveredBand({
                               startMin: b.startMin,
                               endMin: b.endMin,

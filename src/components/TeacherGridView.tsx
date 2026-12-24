@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Layers, Plus, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, Layers, Plus, Sparkles, Users, XCircle } from 'lucide-react';
 import {
   Conflict,
   DAYS,
@@ -26,6 +26,7 @@ interface TeacherGridViewProps {
   onBlockedAction: (message: string) => void;
   onAutoAssign: () => void;
   onAddTeacher: () => void;
+  onOpenTeacherAssign: () => void;
 }
 
 export function TeacherGridView({
@@ -38,6 +39,7 @@ export function TeacherGridView({
   onBlockedAction,
   onAutoAssign,
   onAddTeacher,
+  onOpenTeacherAssign,
 }: TeacherGridViewProps) {
   const [filter, setFilter] = useState<'all' | 'science' | 'pe'>('all');
   const [doubleMode, setDoubleMode] = useState(false);
@@ -61,6 +63,7 @@ export function TeacherGridView({
   const lessonBySlot = useMemo(() => {
     const map = new Map<string, Lesson>();
     for (const l of state.lessons) {
+      if (!l.teacherId) continue;
       map.set(`${l.teacherId}:${l.day}:${l.period}`, l);
     }
     return map;
@@ -69,10 +72,16 @@ export function TeacherGridView({
   const hoursByTeacher = useMemo(() => {
     const map = new Map<string, number>();
     for (const l of state.lessons) {
+      if (!l.teacherId) continue;
       map.set(l.teacherId, (map.get(l.teacherId) ?? 0) + 1);
     }
     return map;
   }, [state.lessons]);
+
+  const unassignedTeacherCount = useMemo(
+    () => state.lessons.filter((l) => !l.teacherId).length,
+    [state.lessons],
+  );
 
   const remoteFocusMap = useMemo(() => {
     const map = new Map<string, PresenceState[]>();
@@ -150,6 +159,24 @@ export function TeacherGridView({
           </button>
         </div>
       </div>
+
+      {unassignedTeacherCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
+          <div className="flex items-center gap-2 font-semibold">
+            <Users className="h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              교사 미배정 수업 <strong>{unassignedTeacherCount}건</strong> — 학년-반 시간표는 유지되며, 학급별로 교사를 일괄 배정할 수 있습니다.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenTeacherAssign}
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+          >
+            <Users className="h-3.5 w-3.5" /> 교사 일괄 배정
+          </button>
+        </div>
+      )}
 
       <p className="px-1 text-xs text-slate-500">
         작년 한글(<span className="font-semibold">전담_시간표.hwp</span>)과 같은 2열 교사 카드입니다. 칸을{' '}

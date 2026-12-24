@@ -22,6 +22,7 @@ import {
 export interface LessonEditorDraft {
   existingLesson?: Lesson;
   teacherId?: string;
+  subject?: SubjectType;
   day?: DayOfWeek;
   period?: number;
   grade?: GradeNumber;
@@ -50,29 +51,30 @@ export function LessonEditorModal({
   onClose,
 }: LessonEditorModalProps) {
   const existing = draft.existingLesson;
-  const initialTeacher =
-    state.teachers.find((t) => t.id === (existing?.teacherId ?? draft.teacherId)) ??
-    state.teachers[0];
+  const initialTeacherId = existing?.teacherId ?? draft.teacherId ?? '';
+  const initialTeacher = initialTeacherId
+    ? state.teachers.find((t) => t.id === initialTeacherId)
+    : undefined;
+  const initialSubject: SubjectType =
+    existing?.subject ?? draft.subject ?? initialTeacher?.subject ?? 'science';
 
-  const [teacherId, setTeacherId] = useState(initialTeacher?.id ?? '');
+  const [teacherId, setTeacherId] = useState<string>(initialTeacherId);
   const [day, setDay] = useState<DayOfWeek>(existing?.day ?? draft.day ?? '월');
   const [period, setPeriod] = useState<number>(existing?.period ?? draft.period ?? 1);
   const [grade, setGrade] = useState<GradeNumber>(existing?.grade ?? draft.grade ?? 5);
   const [classLabel, setClassLabel] = useState<string>(
     existing?.classLabel ?? `${draft.grade ?? 5}-1`,
   );
-  const [subject, setSubject] = useState<SubjectType>(
-    existing?.subject ?? initialTeacher?.subject ?? 'science',
-  );
+  const [subject, setSubject] = useState<SubjectType>(initialSubject);
   const [roomId, setRoomId] = useState<RoomId>(
     existing ? existing.roomId : (draft.roomId ?? null),
   );
   const [note, setNote] = useState(existing?.note ?? '');
   const [doubleBlock, setDoubleBlock] = useState<boolean>(
-    !existing && Boolean(draft.defaultDoubleBlock ?? initialTeacher?.subject === 'science'),
+    !existing && Boolean(draft.defaultDoubleBlock ?? initialSubject === 'science'),
   );
 
-  const selectedTeacher = state.teachers.find((t) => t.id === teacherId);
+  const selectedTeacher = teacherId ? state.teachers.find((t) => t.id === teacherId) : undefined;
   const sched = state.schedules[grade];
   const interval = getLessonInterval({ day, grade, period }, state.schedules);
   const nextPeriodInterval =
@@ -130,6 +132,23 @@ export function LessonEditorModal({
     if (existing || !doubleBlock || period >= 6) return null;
     return getBusyClassesAtTime(state, day, grade, period + 1, []);
   }, [state, existing, doubleBlock, day, grade, period]);
+
+  const classSubjectCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of state.lessons) {
+      if (l.subject !== subject || (existing && l.id === existing.id)) continue;
+      counts.set(l.classLabel, (counts.get(l.classLabel) ?? 0) + 1);
+    }
+    return counts;
+  }, [state.lessons, subject, existing]);
+
+  const futsalPeerWarning = useMemo(() => {
+    if (roomId !== 'futsal-1' && roomId !== 'futsal-2') return null;
+    const peerId = roomId === 'futsal-1' ? 'futsal-2' : 'futsal-1';
+    const peer = roomAvailabilities.find((a) => a.room.id === peerId);
+    if (!peer || peer.overlapping.length === 0) return null;
+    return peer.overlapping.map((o) => `${o.lesson.classLabel}(${o.startStr}~${o.endStr})`).join(', ');
+  }, [roomId, roomAvailabilities]);
 
   const placementCheck = useMemo(() => {
     const cleanedClass = classLabel.trim() || `${grade}-1`;
@@ -211,6 +230,9 @@ export function LessonEditorModal({
           ? '교실(일반)'
           : (state.rooms.find((r) => r.id === roomId)?.shortName ?? roomId);
 
+    const teacherLabel = selectedTeacher?.name ? `${selectedTeacher.name} ` : '';
+    const subjectLabel = subject === 'science' ? '과학' : '체육';
+
     if (!existing && doubleBlock && period < 6) {
       const second: Lesson = {
         ...first,
@@ -219,12 +241,12 @@ export function LessonEditorModal({
       };
       onSave(
         [first, second],
-        `${selectedTeacher?.name ?? ''} ${day} ${period}~${period + 1}교시 ${cleanedClass}(${roomName}) 연강 추가`,
+        `${cleanedClass} ${subjectLabel} ${teacherLabel}${day} ${period}~${period + 1}교시(${roomName}) 연강 추가`,
       );
     } else {
       onSave(
         [first],
-        `${selectedTeacher?.name ?? ''} ${day} ${period}교시 ${cleanedClass}(${roomName}) ${existing ? '수정' : '추가'}`,
+        `${cleanedClass} ${subjectLabel} ${teacherLabel}${day} ${period}교시(${roomName}) ${existing ? '수정' : '추가'}`,
       );
     }
   };
@@ -259,21 +281,30 @@ export function LessonEditorModal({
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="col-span-2 sm:col-span-1">
-              <label className="mb-1 block text-xs font-semibold text-slate-600">전담교사</label>
-              <select
-                value={teacherId}
-                onChange={(e) => handleTeacherChange(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:border-teal-500 focus:outline-none"
-              >
-                {state.teachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.subject === 'science' ? '과학' : '체육'})
-                  </option>
+          {/* 1. 과목 → 학년 → 학급 (Class-first!) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">과목</label>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5">
+                {(['science', 'pe'] as const).map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setSubject(sub)}
+                    className={`rounded-md py-1.5 text-xs font-bold transition ${
+                      subject === sub
+                        ? sub === 'science'
+                          ? 'bg-teal-600 text-white shadow-2xs'
+                          : 'bg-orange-500 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {sub === 'science' ? '과학' : '체육'}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
+
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">요일</label>
               <select
@@ -360,7 +391,7 @@ export function LessonEditorModal({
             </div>
           </div>
 
-          {/* Quick-select class chips synced with grade classCount */}
+          {/* Quick-select class chips synced with grade classCount + weekly subject count */}
           <div className="flex flex-wrap items-center gap-1">
             <span className="mr-1 text-[10px] font-semibold text-slate-500">
               {grade}학년 ({classOptions.filter((c) => !c.includes('스강')).length}반):
@@ -368,6 +399,7 @@ export function LessonEditorModal({
             {classOptions.map((opt) => {
               const active = classLabel.trim() === opt;
               const busy = busyClasses.get(opt) ?? nextBusyClasses?.get(opt);
+              const subCnt = classSubjectCounts.get(opt) ?? 0;
               return (
                 <button
                   key={opt}
@@ -376,7 +408,7 @@ export function LessonEditorModal({
                   title={
                     busy
                       ? `${opt}반은 이미 ${busy.roomName}(${busy.teacherName}, ${busy.startStr}~${busy.endStr})에 배정됨 — 중복 배정 불가`
-                      : undefined
+                      : `현재 ${subject === 'science' ? '과학' : '체육'} 주 ${subCnt}/3회 배정`
                   }
                   className={`inline-flex items-center gap-0.5 rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
                     active
@@ -389,7 +421,7 @@ export function LessonEditorModal({
                   }`}
                 >
                   <span>{opt}</span>
-                  {busy && (
+                  {busy ? (
                     <span
                       className={`rounded px-0.5 text-[8.5px] font-extrabold leading-tight ${
                         active ? 'bg-white/25 text-white' : 'bg-rose-200/80 text-rose-800'
@@ -397,7 +429,19 @@ export function LessonEditorModal({
                     >
                       타실
                     </span>
-                  )}
+                  ) : subCnt > 0 ? (
+                    <span
+                      className={`text-[9px] font-semibold leading-none ${
+                        active
+                          ? 'text-white/75'
+                          : subCnt >= 3
+                            ? 'text-emerald-700'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {subCnt}/3
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -617,15 +661,44 @@ export function LessonEditorModal({
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">비고 (선택)</label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="예: 우천 시 강당 우선, 실험 준비 시간 필요"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
-            />
+          {futsalPeerWarning && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] font-semibold text-amber-900">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>
+                풋살장 2반 동시 사용: 반대 코트에 {futsalPeerWarning} 배정됨 · 단독 시간 우선 권장 (형평성 위해 허용)
+              </span>
+            </div>
+          )}
+
+          {/* Optional teacher assignment (last!) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                담당 교사 <span className="font-normal text-slate-400">(선택 · 나중에 일괄 배정 가능)</span>
+              </label>
+              <select
+                value={teacherId}
+                onChange={(e) => handleTeacherChange(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:border-teal-500 focus:outline-none"
+              >
+                <option value="">교사 미배정 (나중에 배정)</option>
+                {state.teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.subject === 'science' ? '과학' : '체육'})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">비고 (선택)</label>
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="예: 우천 시 강당 우선, 실험 준비 시간 필요"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
+              />
+            </div>
           </div>
 
           {/* Footer actions */}

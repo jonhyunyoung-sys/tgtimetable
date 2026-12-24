@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   LayoutList,
   Plus,
   RotateCcw,
   Sparkles,
   Table2,
+  Users,
   XCircle,
 } from 'lucide-react';
 import {
@@ -29,6 +31,7 @@ import {
   getLessonTimeBlockId,
   isOffsetGradePeriod,
 } from '../../shared/conflicts.ts';
+import { computePlan2027Stats } from '../../shared/plan2027.ts';
 import { PeriodBatchAssignModal } from './PeriodBatchAssignModal.tsx';
 
 const MASTER_ROOM_ORDER = [
@@ -118,6 +121,8 @@ interface RoomWeeklyViewProps {
   onSyncPeriodLessons: (upserts: Lesson[], deleteIds: string[], summary: string) => void;
   onAutoAssign: () => void;
   onLoad2026Data: () => void;
+  onOpen2027Builder: () => void;
+  onOpenTeacherAssign: () => void;
 }
 
 export function RoomWeeklyView({
@@ -132,9 +137,12 @@ export function RoomWeeklyView({
   onSyncPeriodLessons,
   onAutoAssign,
   onLoad2026Data,
+  onOpen2027Builder,
+  onOpenTeacherAssign,
 }: RoomWeeklyViewProps) {
   const [mode, setMode] = useState<'master' | 'perRoom'>('master');
   const [filter, setFilter] = useState<'all' | 'science' | 'pe'>('all');
+  const [showEquity, setShowEquity] = useState(false);
   const [batchSlot, setBatchSlot] = useState<{ day: DayOfWeek; block: TimeBlock } | null>(null);
   const [dragLesson, setDragLesson] = useState<Lesson | null>(null);
   const [dragOverCell, setDragOverCell] = useState<string | null>(null);
@@ -153,6 +161,7 @@ export function RoomWeeklyView({
   const teacherMap = useMemo(() => new Map(state.teachers.map((t) => [t.id, t])), [state.teachers]);
   const roomMap = useMemo(() => new Map(state.rooms.map((r) => [r.id, r])), [state.rooms]);
   const conflictMap = useMemo(() => buildLessonConflictMap(conflicts), [conflicts]);
+  const equityStats = useMemo(() => computePlan2027Stats(state), [state]);
 
   const visibleRooms = useMemo(() => {
     if (filter === 'all') return state.rooms;
@@ -295,7 +304,9 @@ export function RoomWeeklyView({
       setDragLesson(null);
       return;
     }
-    const tName = teacherMap.get(dragLesson.teacherId)?.name ?? '';
+    const tName = dragLesson.teacherId
+      ? (teacherMap.get(dragLesson.teacherId)?.name ?? '')
+      : '교사 미정';
     const rName =
       targetRoomId === 'classroom'
         ? '교실(일반)'
@@ -378,6 +389,43 @@ export function RoomWeeklyView({
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
+            onClick={onOpen2027Builder}
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs hover:bg-slate-800"
+            title="내년도(2027) 기준(6학년 10반·5학년 9반·4학년 7반)으로 학년-반 우선 자동 편성"
+          >
+            <Sparkles className="h-3 w-3 text-teal-300" /> 2027 학급우선 편성
+          </button>
+          <button
+            type="button"
+            onClick={onOpenTeacherAssign}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+              equityStats.unassignedTeacherCount > 0
+                ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+            title="편성된 학년-반에 담당 교사를 일괄 배정"
+          >
+            <Users className="h-3 w-3" /> 교사 배정
+            {equityStats.unassignedTeacherCount > 0 && (
+              <span className="rounded bg-amber-200 px-1 font-mono text-[9.5px] font-extrabold text-amber-950">
+                {equityStats.unassignedTeacherCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowEquity((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+              showEquity
+                ? 'border-indigo-400 bg-indigo-50 text-indigo-900'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+            title="4학년 과학실 형평성 · 풋살장 동시 사용 요약 보기"
+          >
+            <BarChart3 className="h-3 w-3" /> 형평성
+          </button>
+          <button
+            type="button"
             onClick={() => {
               if (
                 confirm(
@@ -389,17 +437,65 @@ export function RoomWeeklyView({
             }}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-slate-500 hover:bg-slate-50"
           >
-            <RotateCcw className="h-3 w-3" /> 2026 자료 반영
+            <RotateCcw className="h-3 w-3" /> 2026 복원
           </button>
           <button
             type="button"
             onClick={onAutoAssign}
             className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-teal-700"
           >
-            <Sparkles className="h-3 w-3" /> 미배정 자동배정
+            <Sparkles className="h-3 w-3" /> 미배정 자동
           </button>
         </div>
       </div>
+
+      {/* Collapsible Equity Summary Strip */}
+      {showEquity && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-slate-800">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              총 수업 <strong className="font-mono">{equityStats.totalLessons}시간</strong>
+            </span>
+            <span>
+              교사 미배정{' '}
+              <strong
+                className={`font-mono ${
+                  equityStats.unassignedTeacherCount > 0 ? 'text-amber-800' : 'text-emerald-700'
+                }`}
+              >
+                {equityStats.unassignedTeacherCount}건
+              </strong>
+            </span>
+            <span>
+              4학년 과학실 형평성{' '}
+              <strong className="font-mono text-teal-800">
+                {equityStats.grade4LabMin === equityStats.grade4LabMax
+                  ? `전 반 ${equityStats.grade4LabMin}시간`
+                  : `${equityStats.grade4LabMin}~${equityStats.grade4LabMax}시간`}
+              </strong>{' '}
+              (편차 {equityStats.grade4LabSpread})
+            </span>
+            <span>
+              풋살장 동시 사용{' '}
+              <strong
+                className={`font-mono ${
+                  equityStats.futsalOverlapCount === 0 ? 'text-emerald-700' : 'text-amber-800'
+                }`}
+              >
+                {equityStats.futsalOverlapCount}쌍
+              </strong>{' '}
+              (단독 {equityStats.futsalSingleCount}/{equityStats.futsalLessonsCount}건)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowEquity(false)}
+            className="text-[10.5px] font-bold text-indigo-700 hover:underline"
+          >
+            접기
+          </button>
+        </div>
+      )}
 
       {/* Mode A: Master Weekly Grid (Compact 2-column room pairs per real-time block) */}
       {mode === 'master' ? (
@@ -701,7 +797,7 @@ export function RoomWeeklyView({
                                               setDragOverCell(null);
                                             }}
                                             onClick={() => onEditLesson(l)}
-                                            title={`${room.name} · ${l.classLabel} ${t?.name ?? ''} (${iv.startStr}~${iv.endStr})`}
+                                            title={`${room.name} · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
                                             className={`flex w-full items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 ${
                                               hasErr
                                                 ? 'bg-rose-100 font-bold text-rose-900 ring-1 ring-rose-400'
@@ -714,9 +810,11 @@ export function RoomWeeklyView({
                                           >
                                             <span className="truncate font-extrabold">
                                               {l.classLabel}
-                                              <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
-                                                {t?.name}
-                                              </span>
+                                              {t?.name && (
+                                                <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
+                                                  {t.name}
+                                                </span>
+                                              )}
                                             </span>
                                             {hasErr ? (
                                               <XCircle className="h-2.5 w-2.5 shrink-0 text-rose-600" />
@@ -788,14 +886,16 @@ export function RoomWeeklyView({
                                         setDragOverCell(null);
                                       }}
                                       onClick={() => onEditLesson(l)}
-                                      title={`교실(일반) · ${l.classLabel} ${t?.name ?? ''} (${iv.startStr}~${iv.endStr})`}
+                                      title={`교실(일반) · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
                                       className="flex w-full items-center justify-between gap-0.5 rounded bg-white px-1 py-0 text-left text-[9.5px] leading-[14px] text-slate-800 hover:bg-slate-50"
                                     >
                                       <span className="truncate font-extrabold">
                                         {l.classLabel}
-                                        <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
-                                          {t?.name}
-                                        </span>
+                                        {t?.name && (
+                                          <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
+                                            {t.name}
+                                          </span>
+                                        )}
                                       </span>
                                     </button>
                                   );
@@ -1060,7 +1160,7 @@ export function RoomWeeklyView({
                                           ) : null}
                                         </div>
                                         <span className="truncate text-[9px] opacity-80">
-                                          {t?.name ?? ''}
+                                          {t?.name ?? '교사 미정'}
                                         </span>
                                       </button>
                                     );
@@ -1230,7 +1330,9 @@ export function RoomWeeklyView({
                                       <span className="text-[10.5px] font-extrabold">{l.classLabel}</span>
                                       <span className="font-mono text-[8px] opacity-65">{iv.startStr}</span>
                                     </div>
-                                    <span className="truncate text-[9px] opacity-80">{t?.name ?? ''}</span>
+                                    <span className="truncate text-[9px] opacity-80">
+                                      {t?.name ?? '교사 미정'}
+                                    </span>
                                   </button>
                                 );
                               })}
