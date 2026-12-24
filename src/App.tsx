@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CalendarRange,
+  FileText,
   GraduationCap,
   LayoutGrid,
   Loader2,
@@ -23,7 +24,6 @@ import {
   GradeNumber,
   Lesson,
   MemoTag,
-  RoomId,
   SubjectType,
 } from '../shared/types.ts';
 import { detectConflicts } from '../shared/conflicts.ts';
@@ -41,6 +41,7 @@ import { PrintSheet } from './components/PrintSheet.tsx';
 import { ClassCountModal } from './components/ClassCountModal.tsx';
 import { Plan2027BuilderModal } from './components/Plan2027BuilderModal.tsx';
 import { TeacherBulkAssignModal } from './components/TeacherBulkAssignModal.tsx';
+import { HmlExportModal } from './components/HmlExportModal.tsx';
 
 type ActiveTab = 'timeline' | 'rooms' | 'teachers' | 'classes' | 'settings';
 
@@ -68,6 +69,7 @@ export function App() {
   const [showClassCountModal, setShowClassCountModal] = useState<boolean>(false);
   const [show2027Builder, setShow2027Builder] = useState<boolean>(false);
   const [showTeacherAssign, setShowTeacherAssign] = useState<boolean>(false);
+  const [showHmlExport, setShowHmlExport] = useState<boolean>(false);
 
   const boardId = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -131,10 +133,6 @@ export function App() {
   const handleDeleteLesson = (lessonId: string, summary: string) => {
     collab.dispatch({ type: 'DELETE_LESSON', lessonId }, summary);
     setEditorDraft(null);
-  };
-
-  const handleMoveLessonRoom = (lessonId: string, roomId: RoomId, summary: string) => {
-    collab.dispatch({ type: 'ASSIGN_ROOM', lessonId, roomId }, summary);
   };
 
   const handleJumpToConflict = (c: Conflict) => {
@@ -258,6 +256,16 @@ export function App() {
               <span>학급 {totalClasses}반</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setShowHmlExport(true)}
+              className="hidden items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 transition hover:border-slate-500 hover:bg-slate-50 sm:inline-flex"
+              title="weektable.hml 서식으로 한글(.hml) 시간표 내보내기"
+            >
+              <FileText className="h-3.5 w-3.5 text-slate-600" />
+              <span>한글(.hml)</span>
+            </button>
+
             {/* Conflict summary pill */}
             <button
               type="button"
@@ -345,7 +353,9 @@ export function App() {
                     defaultDoubleBlock: subject === 'science',
                   });
                 }}
-                onMoveLessonRoom={handleMoveLessonRoom}
+                onMoveLessons={(lessons, summary) =>
+                  collab.dispatch({ type: 'UPSERT_LESSONS_BATCH', lessons }, summary)
+                }
                 onBlockedAction={collab.notifyError}
                 onAutoAssign={handleAutoAssign}
               />
@@ -430,6 +440,10 @@ export function App() {
                 state={state}
                 conflicts={conflicts}
                 onEditLesson={(lesson) => handleOpenEditor({ existingLesson: lesson })}
+                onMoveLessons={(lessons, summary) =>
+                  collab.dispatch({ type: 'UPSERT_LESSONS_BATCH', lessons }, summary)
+                }
+                onBlockedAction={collab.notifyError}
                 onSetClassCount={handleSetClassCount}
                 onPruneExcessClasses={handlePruneExcessClasses}
               />
@@ -444,6 +458,7 @@ export function App() {
                 onLoadSnapshot={collab.loadSnapshot}
                 onDeleteSnapshot={collab.deleteSnapshot}
                 onPrint={() => window.print()}
+                onOpenHmlExport={() => setShowHmlExport(true)}
               />
             )}
           </main>
@@ -576,6 +591,17 @@ export function App() {
             setShowTeacherAssign(false);
           }}
           onClose={() => setShowTeacherAssign(false)}
+        />
+      )}
+
+      {/* Hangul (.hml) Export Modal */}
+      {showHmlExport && (
+        <HmlExportModal
+          state={state}
+          initialMode={
+            tab === 'teachers' ? 'teachers' : tab === 'classes' ? 'classes' : 'rooms'
+          }
+          onClose={() => setShowHmlExport(false)}
         />
       )}
     </>

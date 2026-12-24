@@ -598,4 +598,43 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(stats.futsalLessonsCount).toBe(34);
     expect(stats.futsalOverlapCount).toBeGreaterThan(0);
   });
+
+  it('build2027Plan supports all 5 scienceLabMode presets with 0 conflicts and dispersed classroom periods', () => {
+    const base = createInitialState();
+    const cases: Array<{
+      mode: 'keep_classroom' | 'promote_grade4' | 'promote_grade6' | 'promote_grade5' | 'maximize_labs';
+      lab: number;
+      classroom: number;
+      maxPeriod6?: number;
+    }> = [
+      { mode: 'keep_classroom', lab: 52, classroom: 26 },
+      { mode: 'promote_grade4', lab: 59, classroom: 19, maxPeriod6: 0 },
+      { mode: 'promote_grade6', lab: 62, classroom: 16 },
+      { mode: 'promote_grade5', lab: 61, classroom: 17 },
+      { mode: 'maximize_labs', lab: 68, classroom: 10 },
+    ];
+
+    for (const tc of cases) {
+      const plan = build2027Plan(base, {
+        ...DEFAULT_PLAN_2027_CONFIG,
+        scienceLabMode: tc.mode,
+      });
+      const conflicts = detectConflicts(plan);
+      const stats = computePlan2027Stats(plan);
+
+      expect(conflicts.filter((c) => c.severity === 'error')).toHaveLength(0);
+      expect(conflicts.filter((c) => c.severity === 'warning')).toHaveLength(0);
+      expect(stats.sciLabTotal).toBe(tc.lab);
+      expect(stats.sciClassroomTotal).toBe(tc.classroom);
+      if (tc.maxPeriod6 !== undefined) {
+        expect(stats.sciLabPeriod6Count).toBeLessThanOrEqual(tc.maxPeriod6);
+      }
+      if (tc.mode === 'keep_classroom') {
+        const distinctClassroomPeriods = new Set(
+          plan.lessons.filter((l) => l.roomId === 'classroom').map((l) => l.period),
+        );
+        expect(distinctClassroomPeriods.size).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
 });

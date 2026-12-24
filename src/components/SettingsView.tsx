@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import {
   Archive,
   Download,
+  FileText,
   Minus,
   Plus,
   Printer,
@@ -34,6 +35,7 @@ interface SettingsViewProps {
   onLoadSnapshot: (id: string) => void;
   onDeleteSnapshot: (id: string) => void;
   onPrint: () => void;
+  onOpenHmlExport?: () => void;
 }
 
 const ROOM_COLORS = ['#0D9488', '#0284C7', '#EA580C', '#D97706', '#16A34A', '#7C3AED', '#DB2777'];
@@ -46,6 +48,7 @@ export function SettingsView({
   onLoadSnapshot,
   onDeleteSnapshot,
   onPrint,
+  onOpenHmlExport,
 }: SettingsViewProps) {
   const [snapName, setSnapName] = useState('');
   const [newRoomName, setNewRoomName] = useState('');
@@ -188,6 +191,15 @@ export function SettingsView({
             >
               <Printer className="h-3.5 w-3.5" /> A4 인쇄 / PDF
             </button>
+            {onOpenHmlExport && (
+              <button
+                type="button"
+                onClick={onOpenHmlExport}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
+              >
+                <FileText className="h-3.5 w-3.5" /> 한글(.hml) 서식 내보내기
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportCsv}

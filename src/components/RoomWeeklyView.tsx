@@ -290,6 +290,70 @@ export function RoomWeeklyView({
       setDragLesson(null);
       return;
     }
+
+    // Attempt atomic swap when dropping onto an occupied single-capacity special room
+    if (targetRoomId !== null && targetRoomId !== 'classroom') {
+      const targetRoom = roomMap.get(targetRoomId);
+      const occupants = (lessonsByRoomDayBlock.get(`${targetRoomId}:${targetDay}:${block.id}`) ?? []).filter(
+        (l) => l.id !== dragLesson.id,
+      );
+      if (targetRoom && targetRoom.capacity === 1 && occupants.length === 1) {
+        const occ = occupants[0];
+        const swappedSrc: Lesson = {
+          ...dragLesson,
+          roomId: targetRoomId,
+          day: targetDay,
+          period: targetPeriod,
+        };
+        const swappedDst: Lesson = {
+          ...occ,
+          roomId: dragLesson.roomId,
+          day: dragLesson.day,
+          period: dragLesson.period,
+        };
+        const srcBlock = timeBlocks.find(
+          (b) => b.id === getLessonTimeBlockId(dragLesson, state.schedules),
+        );
+        if (block.lunchGrades.includes(swappedSrc.grade)) {
+          const sched = state.schedules[swappedSrc.grade];
+          const lunchRange = sched?.lunch ? `${sched.lunch.start}~${sched.lunch.end}` : '점심시간';
+          onBlockedAction(
+            `맞바꾸기 불가 — ${swappedSrc.grade}학년 점심시간(${lunchRange})과 겹치는 시간대(${block.rangeLabel})입니다.`,
+          );
+          setDragLesson(null);
+          return;
+        }
+        if (srcBlock && srcBlock.lunchGrades.includes(swappedDst.grade)) {
+          const sched = state.schedules[swappedDst.grade];
+          const lunchRange = sched?.lunch ? `${sched.lunch.start}~${sched.lunch.end}` : '점심시간';
+          onBlockedAction(
+            `맞바꾸기 불가 — ${swappedDst.grade}학년 점심시간(${lunchRange})과 겹치는 시간대(${srcBlock.rangeLabel})입니다.`,
+          );
+          setDragLesson(null);
+          return;
+        }
+        const swapCheck = checkLessonPlacement(
+          state,
+          [swappedSrc, swappedDst],
+          [dragLesson.id, occ.id],
+        );
+        if (!swapCheck.ok) {
+          onBlockedAction(
+            `맞바꾸기 불가 — ${swapCheck.blocking[0].message}: ${swapCheck.blocking[0].detail}`,
+          );
+          setDragLesson(null);
+          return;
+        }
+        onSyncPeriodLessons(
+          [swappedSrc, swappedDst],
+          [],
+          `${dragLesson.classLabel}(${dragLesson.day}${dragLesson.period}) ↔ ${occ.classLabel}(${occ.day}${occ.period}) 맞바꾸기`,
+        );
+        setDragLesson(null);
+        return;
+      }
+    }
+
     const candidate: Lesson = {
       ...dragLesson,
       roomId: targetRoomId,
@@ -806,7 +870,7 @@ export function RoomWeeklyView({
                                             }}
                                             onClick={() => onEditLesson(l)}
                                             title={`${room.name} · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
-                                            className={`flex w-full items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 ${
+                                            className={`flex w-full cursor-grab items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 active:cursor-grabbing ${
                                               hasErr
                                                 ? 'bg-rose-100 font-bold text-rose-900 ring-1 ring-rose-400'
                                                 : hasWarn
@@ -896,7 +960,7 @@ export function RoomWeeklyView({
                                       }}
                                       onClick={() => onEditLesson(l)}
                                       title={`교실(${isSci ? '과학' : '체육'}) · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
-                                      className={`flex w-full items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 ${
+                                      className={`flex w-full cursor-grab items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 active:cursor-grabbing ${
                                         isSci
                                           ? 'bg-teal-50 text-teal-950'
                                           : 'bg-orange-50 text-orange-950'
@@ -1157,7 +1221,7 @@ export function RoomWeeklyView({
                                           setDragOverCell(null);
                                         }}
                                         onClick={() => onEditLesson(l)}
-                                        className={`flex w-full flex-col rounded border px-1 py-0.5 text-left transition hover:shadow-xs ${
+                                        className={`flex w-full cursor-grab flex-col rounded border px-1 py-0.5 text-left transition hover:shadow-xs active:cursor-grabbing ${
                                           hasErr
                                             ? 'border-rose-400 bg-rose-50 text-rose-950'
                                             : hasWarn
@@ -1348,7 +1412,7 @@ export function RoomWeeklyView({
                                     }}
                                     onClick={() => onEditLesson(l)}
                                     title={`교실(${isSci ? '과학' : '체육'}) · ${l.classLabel} ${t?.name ?? '교사 미정'} (${iv.startStr}~${iv.endStr})`}
-                                    className={`flex w-full flex-col rounded border px-1 py-0.5 text-left transition hover:shadow-xs ${
+                                    className={`flex w-full cursor-grab flex-col rounded border px-1 py-0.5 text-left transition hover:shadow-xs active:cursor-grabbing ${
                                       isSci
                                         ? 'border-teal-200 bg-teal-50/70 text-teal-950'
                                         : 'border-orange-200 bg-orange-50/70 text-orange-950'

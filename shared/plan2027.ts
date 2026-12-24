@@ -11,6 +11,13 @@ import {
 } from './types.ts';
 import { getLessonInterval, parseTimeToMinutes } from './conflicts.ts';
 
+export type ScienceLabMode =
+  | 'keep_classroom' // 현행(기본): 전 학년 과학실 2연강 + 교실 1h (교실 시간 분산)
+  | 'promote_grade4' // 1안: 4학년 전원(7반) 과학실 3h (6교시 0칸)
+  | 'promote_grade6' // 2안: 6학년 전원(10반) 과학실 3h
+  | 'promote_grade5' // 2안(변형): 5학년 전원(9반) 과학실 3h
+  | 'maximize_labs'; // 3안: 4·5학년 전원 과학실 3h (68/68 풀가동, 교실 10h 최소)
+
 export interface Plan2027Config {
   classCounts: {
     4: number;
@@ -18,6 +25,7 @@ export interface Plan2027Config {
     6: number;
   };
   includeGrade4Pe: boolean;
+  scienceLabMode?: ScienceLabMode;
 }
 
 export const DEFAULT_PLAN_2027_CONFIG: Plan2027Config = {
@@ -27,6 +35,7 @@ export const DEFAULT_PLAN_2027_CONFIG: Plan2027Config = {
     6: 10,
   },
   includeGrade4Pe: false,
+  scienceLabMode: 'keep_classroom',
 };
 
 export interface ClassPlanSummary {
@@ -45,6 +54,9 @@ export interface Plan2027Stats {
   totalLessons: number;
   unassignedTeacherCount: number;
   byClass: ClassPlanSummary[];
+  sciLabTotal: number;
+  sciClassroomTotal: number;
+  sciLabPeriod6Count: number;
   grade4LabMin: number;
   grade4LabMax: number;
   grade4LabSpread: number;
@@ -353,7 +365,76 @@ export function build2027Plan(
     }
   }
 
-  // Remaining Science hours (3 - labHours) → classroom
+  // Optional promotion of remaining 1 science hour from classroom → free science labs
+  const labMode: ScienceLabMode = config.scienceLabMode ?? 'keep_classroom';
+  const promoteGrades: GradeNumber[] =
+    labMode === 'promote_grade4'
+      ? [4]
+      : labMode === 'promote_grade6'
+        ? [6]
+        : labMode === 'promote_grade5'
+          ? [5]
+          : labMode === 'maximize_labs'
+            ? [4, 5] // Grade 4 first so exclusive b4-post slots are consumed before grade 5 takes 금4 + 6교시
+            : [];
+
+  for (const g of promoteGrades) {
+    const classes = g === 6 ? g6Classes : g === 5 ? g5Classes : g4Classes;
+    const periodOrder = g === 4 ? [4, 5, 3, 1, 2, 6] : [3, 4, 5, 1, 2, 6];
+
+    for (let i = 0; i < classes.length; i++) {
+      const classLabel = classes[i];
+      if ((labHoursMap.get(classLabel) ?? 0) >= 3) continue;
+
+      const labOrder =
+        g === 6
+          ? [sci1, sci2]
+          : g === 5
+            ? [sci2, sci1]
+            : i % 2 === 0
+              ? g4Labs
+              : [...g4Labs].reverse();
+
+      const uniqueLabs = Array.from(new Set(labOrder));
+
+      let promoted = false;
+      // Pass A: Prefer a day without science yet; Pass B: allow same day if needed
+      for (const requireNoSciDay of [true, false]) {
+        if (promoted) break;
+        for (const p of periodOrder) {
+          if (promoted) break;
+          const orderedDays = [...DAYS].sort((a, b) => {
+            const aLoad = getDayLoad(lessons, a, sci1) + getDayLoad(lessons, a, sci2);
+            const bLoad = getDayLoad(lessons, b, sci1) + getDayLoad(lessons, b, sci2);
+            return aLoad - bLoad;
+          });
+          for (const day of orderedDays) {
+            if (requireNoSciDay && hasSubjectOnDay(lessons, classLabel, 'science', day)) continue;
+            for (const lab of uniqueLabs) {
+              const cand: Lesson = {
+                id: makePlanLessonId('science', classLabel, day, p, lab),
+                teacherId: '',
+                day,
+                period: p,
+                grade: g,
+                classLabel,
+                subject: 'science',
+                roomId: lab,
+              };
+              if (!canPlaceLesson(lessons, schedules, cand)) continue;
+              lessons.push(cand);
+              labHoursMap.set(classLabel, (labHoursMap.get(classLabel) ?? 0) + 1);
+              promoted = true;
+              break;
+            }
+            if (promoted) break;
+          }
+        }
+      }
+    }
+  }
+
+  // Remaining Science hours (3 - labHours) → classroom (dispersed across periods 1~5)
   const allSciGroups: Array<{ grade: GradeNumber; classes: string[] }> = [
     { grade: 6, classes: g6Classes },
     { grade: 5, classes: g5Classes },
@@ -364,17 +445,14 @@ export function build2027Plan(
     for (const classLabel of classes) {
       const remaining = Math.max(0, 3 - (labHoursMap.get(classLabel) ?? 0));
       for (let k = 0; k < remaining; k++) {
-        const orderedDays = [...DAYS].sort((a, b) => {
-          const aHas = hasSubjectOnDay(lessons, classLabel, 'science', a) ? 1 : 0;
-          const bHas = hasSubjectOnDay(lessons, classLabel, 'science', b) ? 1 : 0;
-          if (aHas !== bHas) return aHas - bHas;
-          const aClassDay = lessons.filter((l) => l.day === a && l.classLabel === classLabel).length;
-          const bClassDay = lessons.filter((l) => l.day === b && l.classLabel === classLabel).length;
-          if (aClassDay !== bClassDay) return aClassDay - bClassDay;
-          return getDayLoad(lessons, a, 'classroom') - getDayLoad(lessons, b, 'classroom');
-        });
-        let placed = false;
-        for (const day of orderedDays) {
+        let bestCand: Lesson | null = null;
+        let bestScore = Number.POSITIVE_INFINITY;
+
+        for (const day of DAYS) {
+          const sameSciDay = hasSubjectOnDay(lessons, classLabel, 'science', day) ? 1 : 0;
+          const classDayLoad = lessons.filter((l) => l.day === day && l.classLabel === classLabel).length;
+          const dayClassroomTotal = getDayLoad(lessons, day, 'classroom');
+
           for (const p of [1, 2, 3, 4, 5, 6]) {
             const cand: Lesson = {
               id: makePlanLessonId('science', classLabel, day, p, 'classroom'),
@@ -387,11 +465,36 @@ export function build2027Plan(
               roomId: 'classroom',
             };
             if (!canPlaceLesson(lessons, schedules, cand)) continue;
-            lessons.push(cand);
-            placed = true;
-            break;
+
+            const sameGradeSlot = lessons.filter(
+              (l) =>
+                l.day === day &&
+                l.period === p &&
+                l.grade === grade &&
+                l.subject === 'science' &&
+                l.roomId === 'classroom',
+            ).length;
+            const totalSlotClassroom = lessons.filter(
+              (l) => l.day === day && l.period === p && l.roomId === 'classroom',
+            ).length;
+
+            const score =
+              sameSciDay * 1000 +
+              sameGradeSlot * 200 +
+              (p === 6 ? 100 : 0) +
+              totalSlotClassroom * 30 +
+              classDayLoad * 15 +
+              dayClassroomTotal * 5;
+
+            if (score < bestScore) {
+              bestScore = score;
+              bestCand = cand;
+            }
           }
-          if (placed) break;
+        }
+
+        if (bestCand) {
+          lessons.push(bestCand);
         }
       }
     }
@@ -641,6 +744,9 @@ export function computePlan2027Stats(state: TimetableState): Plan2027Stats {
   }
 
   let unassignedTeacherCount = 0;
+  let sciLabTotal = 0;
+  let sciClassroomTotal = 0;
+  let sciLabPeriod6Count = 0;
   const futsalByDay = new Map<DayOfWeek, Array<{ startMin: number; endMin: number; roomId: string; id: string }>>();
 
   for (const l of state.lessons) {
@@ -648,8 +754,14 @@ export function computePlan2027Stats(state: TimetableState): Plan2027Stats {
     const summary = ensureClass(l.grade, l.classLabel);
     summary.totalLessons++;
     if (l.subject === 'science') {
-      if (isScienceLab(l.roomId)) summary.sciLab++;
-      else if (l.roomId === 'classroom') summary.sciClassroom++;
+      if (isScienceLab(l.roomId)) {
+        summary.sciLab++;
+        sciLabTotal++;
+        if (l.period === 6) sciLabPeriod6Count++;
+      } else if (l.roomId === 'classroom') {
+        summary.sciClassroom++;
+        sciClassroomTotal++;
+      }
       if (l.teacherId) summary.assignedSciTeachers++;
     } else {
       if (isFutsalRoom(l.roomId)) summary.peFutsal++;
@@ -706,6 +818,9 @@ export function computePlan2027Stats(state: TimetableState): Plan2027Stats {
     totalLessons: state.lessons.length,
     unassignedTeacherCount,
     byClass,
+    sciLabTotal,
+    sciClassroomTotal,
+    sciLabPeriod6Count,
     grade4LabMin,
     grade4LabMax,
     grade4LabSpread: grade4LabMax - grade4LabMin,

@@ -25,7 +25,7 @@ interface TimelineViewProps {
   onSelectDay: (day: DayOfWeek) => void;
   onEditLesson: (lesson: Lesson) => void;
   onAddAtRoom: (day: DayOfWeek, roomId: RoomId, subject: SubjectType) => void;
-  onMoveLessonRoom: (lessonId: string, roomId: RoomId, summary: string) => void;
+  onMoveLessons: (lessons: Lesson[], summary: string) => void;
   onBlockedAction: (message: string) => void;
   onAutoAssign: () => void;
 }
@@ -126,7 +126,7 @@ export function TimelineView({
   onSelectDay,
   onEditLesson,
   onAddAtRoom,
-  onMoveLessonRoom,
+  onMoveLessons,
   onBlockedAction,
   onAutoAssign,
 }: TimelineViewProps) {
@@ -136,6 +136,7 @@ export function TimelineView({
   const [hoveredBand, setHoveredBand] = useState<{ startMin: number; endMin: number; label: string } | null>(null);
   const [dragLessonId, setDragLessonId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+  const [dragOverDay, setDragOverDay] = useState<DayOfWeek | null>(null);
 
   const pxPerMin = density === 'compact' ? 1.48 : 2.1;
   const canvasHeight = Math.round((END_MIN - START_MIN) * pxPerMin);
@@ -218,26 +219,125 @@ export function TimelineView({
     return ticks;
   }, []);
 
-  const handleDropToRoom = (targetRoomId: RoomId, label: string) => {
+  const findNearestValidPeriod = (grade: GradeNumber, day: DayOfWeek, dropMin: number): number => {
+    const sched = state.schedules[grade];
+    const maxP = sched?.maxPeriods[day] ?? 6;
+    let bestP = 1;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let p = 1; p <= maxP; p++) {
+      const iv = getLessonInterval({ day, grade, period: p }, state.schedules);
+      if (iv.missingTime || iv.outOfBounds) continue;
+      const mid = (iv.startMin + iv.endMin) / 2;
+      const dist = Math.abs(dropMin - mid);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestP = p;
+      }
+    }
+    return bestP;
+  };
+
+  const handleDropToRoom = (
+    targetRoomId: RoomId,
+    label: string,
+    e: React.DragEvent<HTMLDivElement>,
+  ) => {
     if (!dragLessonId) return;
     const lesson = state.lessons.find((l) => l.id === dragLessonId);
     setDragLessonId(null);
     setDragOverColId(null);
-    if (!lesson || lesson.roomId === targetRoomId) return;
+    if (!lesson) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dropMin = START_MIN + (e.clientY - rect.top) / pxPerMin;
+    const targetPeriod = findNearestValidPeriod(lesson.grade, selectedDay, dropMin);
+
+    if (lesson.roomId === targetRoomId && lesson.period === targetPeriod) return;
+
+    // Atomic swap if dropping onto an occupied single-capacity special room
+    if (targetRoomId !== null && targetRoomId !== 'classroom') {
+      const targetRoom = state.rooms.find((r) => r.id === targetRoomId);
+      const targetIv = getLessonInterval(
+        { day: selectedDay, grade: lesson.grade, period: targetPeriod },
+        state.schedules,
+      );
+      const overlapping = state.lessons.filter((l) => {
+        if (l.id === lesson.id || l.day !== selectedDay || l.roomId !== targetRoomId) return false;
+        const iv = getLessonInterval(l, state.schedules);
+        return !iv.missingTime && iv.startMin < targetIv.endMin && iv.endMin > targetIv.startMin;
+      });
+      if (targetRoom && targetRoom.capacity === 1 && overlapping.length === 1) {
+        const occ = overlapping[0];
+        const movedSrc: Lesson = { ...lesson, roomId: targetRoomId, period: targetPeriod };
+        const movedOcc: Lesson = { ...occ, roomId: lesson.roomId, period: lesson.period };
+        const swapCheck = checkLessonPlacement(state, [movedSrc, movedOcc], [lesson.id, occ.id]);
+        if (!swapCheck.ok) {
+          onBlockedAction(
+            `맞바꾸기 불가 — ${swapCheck.blocking[0].message}: ${swapCheck.blocking[0].detail}`,
+          );
+          return;
+        }
+        onMoveLessons(
+          [movedSrc, movedOcc],
+          `${lesson.classLabel}(${lesson.period}교시) ↔ ${occ.classLabel}(${occ.period}교시) 맞바꾸기`,
+        );
+        return;
+      }
+    }
+
+    const candidate: Lesson = { ...lesson, roomId: targetRoomId, period: targetPeriod };
     if (targetRoomId !== null) {
-      const candidate: Lesson = { ...lesson, roomId: targetRoomId };
       const check = checkLessonPlacement(state, [candidate], [lesson.id]);
       if (!check.ok) {
         onBlockedAction(`배정 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`);
         return;
       }
+    } else {
+      const iv = getLessonInterval(candidate, state.schedules);
+      const sched = state.schedules[candidate.grade];
+      if (iv.missingTime || iv.outOfBounds) {
+        onBlockedAction(
+          `이동 불가 — ${candidate.grade}학년 ${selectedDay} ${targetPeriod}교시는 운영하지 않습니다.`,
+        );
+        return;
+      }
+      if (sched?.lunch) {
+        const ls = parseTimeToMinutes(sched.lunch.start);
+        const le = parseTimeToMinutes(sched.lunch.end);
+        if (le > ls && iv.startMin < le && iv.endMin > ls) {
+          onBlockedAction(
+            `이동 불가 — ${candidate.grade}학년 점심시간(${sched.lunch.start}~${sched.lunch.end})과 겹칩니다.`,
+          );
+          return;
+        }
+      }
     }
     const tName = teacherMap.get(lesson.teacherId)?.name ?? '';
-    onMoveLessonRoom(
-      lesson.id,
-      targetRoomId,
-      `${tName} ${lesson.day} ${lesson.period}교시(${lesson.classLabel}) → ${label}`,
+    onMoveLessons(
+      [candidate],
+      `${tName ? `${tName} ` : ''}${lesson.classLabel} → ${selectedDay} ${targetPeriod}교시 (${label})`,
     );
+  };
+
+  const handleDropToDayTab = (targetDay: DayOfWeek) => {
+    setDragOverDay(null);
+    if (!dragLessonId) return;
+    const lesson = state.lessons.find((l) => l.id === dragLessonId);
+    setDragLessonId(null);
+    setDragOverColId(null);
+    if (!lesson || lesson.day === targetDay) return;
+
+    const candidate: Lesson = { ...lesson, day: targetDay };
+    const check = checkLessonPlacement(state, [candidate], [lesson.id]);
+    if (!check.ok) {
+      onBlockedAction(`요일 이동 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`);
+      return;
+    }
+    onMoveLessons(
+      [candidate],
+      `${lesson.classLabel} ${lesson.day}${lesson.period} → ${targetDay}${lesson.period} 요일 이동`,
+    );
+    onSelectDay(targetDay);
   };
 
   return (
@@ -253,10 +353,22 @@ export function TimelineView({
                 key={d}
                 type="button"
                 onClick={() => onSelectDay(d)}
+                onDragOver={(e) => {
+                  if (!dragLessonId) return;
+                  e.preventDefault();
+                  setDragOverDay(d);
+                }}
+                onDragLeave={() => setDragOverDay((cur) => (cur === d ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDropToDayTab(d);
+                }}
                 className={`relative flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-bold transition sm:text-sm ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                  dragOverDay === d
+                    ? 'bg-teal-100 text-teal-900 ring-2 ring-teal-500'
+                    : active
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <span>{d}</span>
@@ -564,7 +676,7 @@ export function TimelineView({
                     onDragLeave={() => setDragOverColId((cur) => (cur === room.id ? null : cur))}
                     onDrop={(e) => {
                       e.preventDefault();
-                      handleDropToRoom(room.id, room.shortName);
+                      handleDropToRoom(room.id, room.shortName, e);
                     }}
                     className={`relative flex-1 min-w-[128px] border-r border-slate-200 transition-colors ${
                       isOver ? 'bg-teal-50/70 ring-2 ring-inset ring-teal-400' : ''
@@ -632,7 +744,7 @@ export function TimelineView({
                             setHoveredBand(null);
                           }}
                           onClick={() => onEditLesson(b.lesson)}
-                          className={`group absolute z-10 flex flex-col justify-center overflow-hidden rounded-lg border px-1.5 py-0.5 text-left shadow-2xs transition hover:z-30 hover:shadow-md ${
+                          className={`group absolute z-10 flex cursor-grab flex-col justify-center overflow-hidden rounded-lg border px-1.5 py-0.5 text-left shadow-2xs transition hover:z-30 hover:shadow-md active:cursor-grabbing ${
                             hasError
                               ? 'border-rose-500 bg-rose-50 text-rose-950 ring-1 ring-rose-400'
                               : hasWarn
@@ -685,7 +797,7 @@ export function TimelineView({
                 onDragLeave={() => setDragOverColId((cur) => (cur === '__unassigned' ? null : cur))}
                 onDrop={(e) => {
                   e.preventDefault();
-                  handleDropToRoom(null, '미배정');
+                  handleDropToRoom(null, '미배정', e);
                 }}
                 className={`relative flex-1 min-w-[128px] bg-slate-50/70 transition-colors ${
                   dragOverColId === '__unassigned' ? 'bg-amber-50 ring-2 ring-inset ring-amber-400' : ''
@@ -726,7 +838,7 @@ export function TimelineView({
                       }
                       onMouseLeave={() => setHoveredBand(null)}
                       onClick={() => onEditLesson(b.lesson)}
-                      className={`absolute z-10 flex flex-col justify-center overflow-hidden rounded-lg border px-1.5 py-0.5 text-left shadow-2xs transition hover:z-30 hover:shadow-md ${
+                      className={`absolute z-10 flex cursor-grab flex-col justify-center overflow-hidden rounded-lg border px-1.5 py-0.5 text-left shadow-2xs transition hover:z-30 hover:shadow-md active:cursor-grabbing ${
                         isClassroom
                           ? 'border-slate-300 bg-white text-slate-700'
                           : 'border-dashed border-amber-400 bg-amber-50 text-amber-950'

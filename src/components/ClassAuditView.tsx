@@ -3,18 +3,21 @@ import { AlertTriangle, Minus, Plus, Trash2, XCircle } from 'lucide-react';
 import {
   Conflict,
   DAYS,
+  DayOfWeek,
   GRADES,
   GradeNumber,
   Lesson,
   PERIODS,
   TimetableState,
 } from '../../shared/types.ts';
-import { buildLessonConflictMap } from '../../shared/conflicts.ts';
+import { buildLessonConflictMap, checkLessonPlacement } from '../../shared/conflicts.ts';
 
 interface ClassAuditViewProps {
   state: TimetableState;
   conflicts: Conflict[];
   onEditLesson: (lesson: Lesson) => void;
+  onMoveLessons: (lessons: Lesson[], summary: string) => void;
+  onBlockedAction: (message: string) => void;
   onSetClassCount: (grade: GradeNumber, classCount: number) => void;
   onPruneExcessClasses: (grade: GradeNumber) => void;
 }
@@ -23,11 +26,16 @@ export function ClassAuditView({
   state,
   conflicts,
   onEditLesson,
+  onMoveLessons,
+  onBlockedAction,
   onSetClassCount,
   onPruneExcessClasses,
 }: ClassAuditViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<GradeNumber>(5);
   const [selectedClass, setSelectedClass] = useState<string>('5-1');
+  const [dragLesson, setDragLesson] = useState<Lesson | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<{ day: DayOfWeek; period: number } | null>(null);
 
   const teacherMap = useMemo(() => new Map(state.teachers.map((t) => [t.id, t])), [state.teachers]);
   const roomMap = useMemo(() => new Map(state.rooms.map((r) => [r.id, r])), [state.rooms]);
@@ -62,6 +70,46 @@ export function ClassAuditView({
   const handleSelectClass = (grade: GradeNumber, label: string) => {
     setSelectedGrade(grade);
     setSelectedClass(label);
+  };
+
+  const handleDropToCell = (targetDay: DayOfWeek, targetPeriod: number) => {
+    setDragOverKey(null);
+    if (!dragLesson) return;
+    const src = dragLesson;
+    setDragLesson(null);
+
+    if (src.day === targetDay && src.period === targetPeriod) return;
+
+    const occupants = selectedLessons.filter(
+      (l) => l.day === targetDay && l.period === targetPeriod && l.id !== src.id,
+    );
+
+    if (occupants.length === 1) {
+      const occ = occupants[0];
+      const movedSrc: Lesson = { ...src, day: targetDay, period: targetPeriod };
+      const movedOcc: Lesson = { ...occ, day: src.day, period: src.period };
+      const check = checkLessonPlacement(state, [movedSrc, movedOcc], [src.id, occ.id]);
+      if (!check.ok) {
+        onBlockedAction(`맞바꾸기 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`);
+        return;
+      }
+      onMoveLessons(
+        [movedSrc, movedOcc],
+        `${selectedClass} ${src.day}${src.period} ↔ ${targetDay}${targetPeriod} 맞바꾸기`,
+      );
+      return;
+    }
+
+    const movedSrc: Lesson = { ...src, day: targetDay, period: targetPeriod };
+    const check = checkLessonPlacement(state, [movedSrc], [src.id]);
+    if (!check.ok) {
+      onBlockedAction(`이동 불가 — ${check.blocking[0].message}: ${check.blocking[0].detail}`);
+      return;
+    }
+    onMoveLessons(
+      [movedSrc],
+      `${selectedClass} ${src.day}${src.period} → ${targetDay}${targetPeriod} 이동`,
+    );
   };
 
   return (
@@ -250,7 +298,7 @@ export function ClassAuditView({
             </span>
           </div>
           <span className="text-xs font-semibold text-slate-500">
-            배정 수업 {selectedLessons.length}시간
+            배정 수업 {selectedLessons.length}시간 · 카드를 다른 요일·교시로 드래그해 이동·맞바꾸기 가능
           </span>
         </div>
 
@@ -259,17 +307,26 @@ export function ClassAuditView({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold text-slate-600">
                 <th className="w-28 border-r border-slate-200 py-2">교시 · 시간</th>
-                {DAYS.map((d) => (
-                  <th key={d} className="border-r border-slate-200 py-2 last:border-r-0">
-                    {d}요일 <span className="text-[10px] font-normal text-slate-400">({sched.maxPeriods[d]}교시)</span>
-                  </th>
-                ))}
+                {DAYS.map((d) => {
+                  const isColHover = hoveredCell?.day === d;
+                  return (
+                    <th
+                      key={d}
+                      className={`border-r border-slate-200 py-2 transition-colors duration-75 last:border-r-0 ${
+                        isColHover ? 'bg-indigo-100 text-indigo-900' : ''
+                      }`}
+                    >
+                      {d}요일 <span className="text-[10px] font-normal text-slate-400">({sched.maxPeriods[d]}교시)</span>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
-            <tbody>
+            <tbody onMouseLeave={() => setHoveredCell(null)}>
               {PERIODS.map((p) => {
                 const pt = sched.periods[p];
                 const renderLunchBefore = p === sched.lunchAfterPeriod + 1;
+                const isRowHover = hoveredCell?.period === p;
                 return (
                   <FragmentWithLunch
                     key={p}
@@ -278,7 +335,11 @@ export function ClassAuditView({
                     lunchEnd={sched.lunch.end}
                   >
                     <tr className="border-b border-slate-100 last:border-b-0">
-                      <td className="border-r border-slate-200 bg-slate-50/50 px-2 py-2.5">
+                      <td
+                        className={`border-r border-slate-200 px-2 py-2.5 transition-colors duration-75 ${
+                          isRowHover ? 'bg-indigo-100/80 text-indigo-950' : 'bg-slate-50/50'
+                        }`}
+                      >
                         <div className="text-xs font-bold text-slate-800">{p}교시</div>
                         <div className="font-mono text-[10px] text-slate-500">
                           {pt ? `${pt.start}~${pt.end}` : '미운영'}
@@ -299,10 +360,33 @@ export function ClassAuditView({
                             </td>
                           );
                         }
+                        const cellKey = `${d}:${p}`;
+                        const isDragOver = dragOverKey === cellKey;
+                        const isColHover = hoveredCell?.day === d;
+                        const isIntersection = isRowHover && isColHover;
+                        const isCrosshair = isRowHover || isColHover;
                         return (
                           <td
                             key={d}
-                            className="border-r border-slate-100 p-1.5 align-top last:border-r-0"
+                            onMouseEnter={() => setHoveredCell({ day: d, period: p })}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              setDragOverKey(cellKey);
+                            }}
+                            onDragLeave={() => setDragOverKey((cur) => (cur === cellKey ? null : cur))}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              handleDropToCell(d, p);
+                            }}
+                            className={`border-r border-slate-100 p-1.5 align-top transition-colors duration-75 last:border-r-0 ${
+                              isDragOver
+                                ? 'bg-teal-50 ring-2 ring-inset ring-teal-400'
+                                : isIntersection
+                                  ? 'bg-indigo-100/80 ring-1 ring-inset ring-indigo-300'
+                                  : isCrosshair
+                                    ? 'bg-indigo-50/85'
+                                    : ''
+                            }`}
                           >
                             {slotLessons.length === 0 ? (
                               <span className="inline-block py-2 text-[11px] text-slate-300">-</span>
@@ -320,8 +404,14 @@ export function ClassAuditView({
                                     <button
                                       key={l.id}
                                       type="button"
+                                      draggable
+                                      onDragStart={() => setDragLesson(l)}
+                                      onDragEnd={() => {
+                                        setDragLesson(null);
+                                        setDragOverKey(null);
+                                      }}
                                       onClick={() => onEditLesson(l)}
-                                      className={`w-full rounded-lg border px-2 py-1 text-left transition hover:shadow-sm ${
+                                      className={`w-full cursor-grab rounded-lg border px-2 py-1 text-left transition hover:shadow-sm active:cursor-grabbing ${
                                         hasError
                                           ? 'border-rose-400 bg-rose-50 text-rose-900'
                                           : l.subject === 'science'

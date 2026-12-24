@@ -5,9 +5,44 @@ import { detectConflicts } from '../../shared/conflicts.ts';
 import {
   DEFAULT_PLAN_2027_CONFIG,
   Plan2027Config,
+  ScienceLabMode,
   build2027Plan,
   computePlan2027Stats,
 } from '../../shared/plan2027.ts';
+
+const SCIENCE_LAB_MODES: Array<{
+  value: ScienceLabMode;
+  title: string;
+  desc: string;
+  badge?: string;
+}> = [
+  {
+    value: 'keep_classroom',
+    title: '현행 유지 (교실 분산)',
+    desc: '전 학년 과학실 2연강 + 교실 1h (1~5교시 분산)',
+  },
+  {
+    value: 'promote_grade4',
+    title: '1안 · 4학년 전원 과학실 3h',
+    desc: '6교시 과학실 0칸 · 실험실 정리 여유 유지',
+    badge: '추천',
+  },
+  {
+    value: 'promote_grade6',
+    title: '2안 · 6학년 전원 과학실 3h',
+    desc: '실험 비중 높은 6학년 우선 배정',
+  },
+  {
+    value: 'promote_grade5',
+    title: '2안(변형) · 5학년 전원 과학실 3h',
+    desc: '5학년 전원 과학실 3h 우선 배정',
+  },
+  {
+    value: 'maximize_labs',
+    title: '3안 · 교실 최소화 풀가동 (4·5학년 3h)',
+    desc: '과학실 68/68 최대 가동 · 교실은 6학년 10h만 남음',
+  },
+];
 
 interface Plan2027BuilderModalProps {
   baseState: TimetableState;
@@ -115,15 +150,51 @@ export function Plan2027BuilderModal({
             </label>
           </div>
 
+          {/* Science lab vs classroom placement preset selector */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="mb-2 text-xs font-extrabold text-slate-800">
+              과학실 · 교실 배치 안 선택
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {SCIENCE_LAB_MODES.map((opt) => {
+                const active = (config.scienceLabMode ?? 'keep_classroom') === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      setConfig((prev) => ({ ...prev, scienceLabMode: opt.value }))
+                    }
+                    className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left transition ${
+                      active
+                        ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-500'
+                        : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                      <span>{opt.title}</span>
+                      {opt.badge && (
+                        <span className="rounded bg-teal-600 px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                          {opt.badge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[10.5px] text-slate-500">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Live Preview Metrics */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white p-3">
-              <div className="text-[10.5px] font-semibold text-slate-500">생성 수업 수</div>
+              <div className="text-[10.5px] font-semibold text-slate-500">과학실 / 교실</div>
               <div className="mt-0.5 font-mono text-lg font-extrabold text-slate-900">
-                {stats.totalLessons}시간
+                {stats.sciLabTotal} / {stats.sciClassroomTotal}h
               </div>
-              <div className="text-[10px] font-semibold text-amber-700">
-                전량 교사 미배정
+              <div className="text-[10px] font-semibold text-teal-700">
+                6교시 과학실 {stats.sciLabPeriod6Count}칸
               </div>
             </div>
 
@@ -187,9 +258,13 @@ export function Plan2027BuilderModal({
                 <div className="font-bold text-slate-900">6학년 ({g6Stats.length}반)</div>
                 <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
                   <div>
-                    과학: 과학실1(2연강) + 교실1
-                    <span className="ml-1 font-mono font-bold text-teal-700">
-                      ({g6Stats.filter((c) => c.sciLab === 2 && c.sciClassroom === 1).length}/{g6Stats.length})
+                    과학: 과학실{' '}
+                    <span className="font-mono font-bold text-teal-700">
+                      {g6Stats.reduce((s, c) => s + c.sciLab, 0)}h
+                    </span>{' '}
+                    / 교실{' '}
+                    <span className="font-mono font-bold text-slate-700">
+                      {g6Stats.reduce((s, c) => s + c.sciClassroom, 0)}h
                     </span>
                   </div>
                   <div>
@@ -205,9 +280,13 @@ export function Plan2027BuilderModal({
                 <div className="font-bold text-slate-900">5학년 ({g5Stats.length}반)</div>
                 <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
                   <div>
-                    과학: 과학실2(2연강) + 교실1
-                    <span className="ml-1 font-mono font-bold text-teal-700">
-                      ({g5Stats.filter((c) => c.sciLab === 2 && c.sciClassroom === 1).length}/{g5Stats.length})
+                    과학: 과학실{' '}
+                    <span className="font-mono font-bold text-teal-700">
+                      {g5Stats.reduce((s, c) => s + c.sciLab, 0)}h
+                    </span>{' '}
+                    / 교실{' '}
+                    <span className="font-mono font-bold text-slate-700">
+                      {g5Stats.reduce((s, c) => s + c.sciClassroom, 0)}h
                     </span>
                   </div>
                   <div>
@@ -223,9 +302,13 @@ export function Plan2027BuilderModal({
                 <div className="font-bold text-slate-900">4학년 ({g4Stats.length}반)</div>
                 <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
                   <div>
-                    과학: 빈 과학실 공평 + 교실
-                    <span className="ml-1 font-mono font-bold text-teal-700">
-                      ({g4Stats.filter((c) => c.sciLab + c.sciClassroom === 3).length}/{g4Stats.length})
+                    과학: 과학실{' '}
+                    <span className="font-mono font-bold text-teal-700">
+                      {g4Stats.reduce((s, c) => s + c.sciLab, 0)}h
+                    </span>{' '}
+                    / 교실{' '}
+                    <span className="font-mono font-bold text-slate-700">
+                      {g4Stats.reduce((s, c) => s + c.sciClassroom, 0)}h
                     </span>
                   </div>
                   <div>
@@ -258,12 +341,16 @@ export function Plan2027BuilderModal({
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const modeLabel =
+                SCIENCE_LAB_MODES.find(
+                  (m) => m.value === (config.scienceLabMode ?? 'keep_classroom'),
+                )?.title ?? '현행 유지';
               onApply(
                 previewState,
-                `2027 학급우선 편성 (6:${config.classCounts[6]}·5:${config.classCounts[5]}·4:${config.classCounts[4]}반, ${stats.totalLessons}시간)`,
-              )
-            }
+                `2027 학급우선 편성 [${modeLabel}] (6:${config.classCounts[6]}·5:${config.classCounts[5]}·4:${config.classCounts[4]}반, 과학실 ${stats.sciLabTotal}h/교실 ${stats.sciClassroomTotal}h)`,
+              );
+            }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-teal-700"
           >
             <Sparkles className="h-3.5 w-3.5" /> 2027 학급우선 편성 적용

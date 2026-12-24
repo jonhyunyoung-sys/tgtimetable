@@ -390,7 +390,7 @@ export function TeacherGridView({
                                     setDragOverKey(null);
                                   }}
                                   onClick={() => onClickCell(teacher.id, d, p, lesson, doubleMode)}
-                                  className={`flex h-full w-full flex-col justify-between rounded-md border px-1 py-0.5 text-left transition hover:shadow-sm ${
+                                  className={`flex h-full w-full cursor-grab flex-col justify-between rounded-md border px-1 py-0.5 text-left transition hover:shadow-sm active:cursor-grabbing ${
                                     hasError
                                       ? 'border-rose-400 bg-rose-50 text-rose-950'
                                       : hasWarn

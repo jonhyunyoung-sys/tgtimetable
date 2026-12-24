@@ -59,6 +59,8 @@ export function PeriodBatchAssignModal({
   );
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const [addingForRoomId, setAddingForRoomId] = useState<string | null>(null);
+  const [dragLessonId, setDragLessonId] = useState<string | null>(null);
+  const [dragOverRoomKey, setDragOverRoomKey] = useState<string | null>(null);
 
   const teacherMap = useMemo(() => new Map(state.teachers.map((t) => [t.id, t])), [state.teachers]);
 
@@ -112,6 +114,33 @@ export function PeriodBatchAssignModal({
 
   const handleUnassignLesson = (lessonId: string) => {
     setDraftLessons((prev) => prev.map((l) => (l.id === lessonId ? { ...l, roomId: null } : l)));
+  };
+
+  const handleDropLessonToRoom = (targetRoomId: string | 'classroom' | null) => {
+    setDragOverRoomKey(null);
+    if (!dragLessonId) return;
+    const srcId = dragLessonId;
+    setDragLessonId(null);
+
+    setDraftLessons((prev) => {
+      const src = prev.find((l) => l.id === srcId);
+      if (!src || src.roomId === targetRoomId) return prev;
+
+      if (targetRoomId !== null && targetRoomId !== 'classroom') {
+        const targetRoom = state.rooms.find((r) => r.id === targetRoomId);
+        const occupants = prev.filter((l) => l.roomId === targetRoomId && l.id !== srcId);
+        if (targetRoom && targetRoom.capacity === 1 && occupants.length === 1) {
+          const occId = occupants[0].id;
+          return prev.map((l) => {
+            if (l.id === srcId) return { ...l, roomId: targetRoomId };
+            if (l.id === occId) return { ...l, roomId: src.roomId };
+            return l;
+          });
+        }
+      }
+
+      return prev.map((l) => (l.id === srcId ? { ...l, roomId: targetRoomId } : l));
+    });
   };
 
   const handleDeleteLesson = (lessonId: string) => {
@@ -207,7 +236,13 @@ export function PeriodBatchAssignModal({
     return (
       <div
         key={lesson.id}
-        className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
+        draggable
+        onDragStart={() => setDragLessonId(lesson.id)}
+        onDragEnd={() => {
+          setDragLessonId(null);
+          setDragOverRoomKey(null);
+        }}
+        className={`flex cursor-grab flex-wrap items-center gap-2 rounded-lg border p-2 active:cursor-grabbing ${
           hasRowError ? 'border-rose-400 bg-rose-50/70' : 'border-slate-200 bg-slate-50/60'
         }`}
       >
@@ -426,7 +461,20 @@ export function PeriodBatchAssignModal({
             return (
               <div
                 key={room.id}
-                className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverRoomKey(room.id);
+                }}
+                onDragLeave={() => setDragOverRoomKey((cur) => (cur === room.id ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDropLessonToRoom(room.id);
+                }}
+                className={`overflow-hidden rounded-xl border bg-white shadow-2xs transition ${
+                  dragOverRoomKey === room.id
+                    ? 'border-teal-500 ring-2 ring-teal-400'
+                    : 'border-slate-200'
+                }`}
               >
                 <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3.5 py-2">
                   <div className="flex items-center gap-2">
@@ -523,7 +571,22 @@ export function PeriodBatchAssignModal({
               );
             const showPicker = addingForRoomId === 'classroom';
             return (
-              <div className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverRoomKey('classroom');
+                }}
+                onDragLeave={() => setDragOverRoomKey((cur) => (cur === 'classroom' ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDropLessonToRoom('classroom');
+                }}
+                className={`overflow-hidden rounded-xl border bg-white shadow-2xs transition ${
+                  dragOverRoomKey === 'classroom'
+                    ? 'border-slate-600 ring-2 ring-slate-400'
+                    : 'border-slate-300'
+                }`}
+              >
                 <div className="flex items-center justify-between border-b border-slate-200 bg-slate-100/80 px-3.5 py-2">
                   <div className="flex items-center gap-2">
                     <span className="h-3 w-3 shrink-0 rounded-full bg-slate-500" />
@@ -602,9 +665,24 @@ export function PeriodBatchAssignModal({
           })()}
 
           {unassignedDraft.length > 0 && (
-            <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-3">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOverRoomKey('__unassigned');
+              }}
+              onDragLeave={() => setDragOverRoomKey((cur) => (cur === '__unassigned' ? null : cur))}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleDropLessonToRoom(null);
+              }}
+              className={`rounded-xl border border-dashed p-3 transition ${
+                dragOverRoomKey === '__unassigned'
+                  ? 'border-amber-500 bg-amber-100/70 ring-2 ring-amber-400'
+                  : 'border-amber-300 bg-amber-50/50'
+              }`}
+            >
               <div className="mb-1.5 text-xs font-bold text-amber-900">
-                현재 이 시간대의 미배정 수업 ({unassignedDraft.length}건)
+                현재 이 시간대의 미배정 수업 ({unassignedDraft.length}건 · 위 실로 드래그해 배정)
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {unassignedDraft.map((u) => {
@@ -612,7 +690,13 @@ export function PeriodBatchAssignModal({
                   return (
                     <span
                       key={u.id}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2 py-1 text-[11px] font-semibold text-amber-950"
+                      draggable
+                      onDragStart={() => setDragLessonId(u.id)}
+                      onDragEnd={() => {
+                        setDragLessonId(null);
+                        setDragOverRoomKey(null);
+                      }}
+                      className="inline-flex cursor-grab items-center gap-1 rounded-lg border border-amber-200 bg-white px-2 py-1 text-[11px] font-semibold text-amber-950 active:cursor-grabbing"
                     >
                       <span>{u.classLabel}</span>
                       <span className="text-slate-500">
