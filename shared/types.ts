@@ -50,8 +50,12 @@ export interface Teacher {
 
 export type RoomId = string | 'classroom' | null;
 
+/** Special teacherId sentinel representing each class's own homeroom teacher (담임교사). */
+export const HOMEROOM_TEACHER_ID = '__homeroom__';
+
 export interface Lesson {
   id: string;
+  /** '' = 교사 미정, HOMEROOM_TEACHER_ID = 각 반 담임교사, other string = 전담교사/강사 ID */
   teacherId: string;
   day: DayOfWeek;
   period: number;

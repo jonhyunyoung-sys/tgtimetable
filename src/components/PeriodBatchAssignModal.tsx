@@ -12,6 +12,7 @@ import {
   DayOfWeek,
   GRADES,
   GradeNumber,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   SpecialRoom,
   TimeBlock,
@@ -92,7 +93,12 @@ export function PeriodBatchAssignModal({
     () =>
       new Set(
         draftLessons
-          .filter((l) => l.roomId !== null && Boolean(l.teacherId))
+          .filter(
+            (l) =>
+              l.roomId !== null &&
+              Boolean(l.teacherId) &&
+              l.teacherId !== HOMEROOM_TEACHER_ID,
+          )
           .map((l) => l.teacherId),
       ),
     [draftLessons],
@@ -313,20 +319,25 @@ export function PeriodBatchAssignModal({
         <select
           value={lesson.teacherId}
           onChange={(e) => {
-            const t = e.target.value ? teacherMap.get(e.target.value) : undefined;
+            const val = e.target.value;
+            const t =
+              val && val !== HOMEROOM_TEACHER_ID ? teacherMap.get(val) : undefined;
             handleUpdateDraft(lesson.id, {
-              teacherId: e.target.value,
+              teacherId: val,
               subject: t?.subject ?? lesson.subject,
             });
           }}
           className={`rounded-md border px-2 py-1 text-xs font-medium ${
-            lesson.teacherId
-              ? 'border-slate-300 bg-white text-slate-800'
-              : 'border-dashed border-amber-300 bg-amber-50/70 text-amber-900'
+            lesson.teacherId === HOMEROOM_TEACHER_ID
+              ? 'border-indigo-300 bg-indigo-50/70 text-indigo-900'
+              : lesson.teacherId
+                ? 'border-slate-300 bg-white text-slate-800'
+                : 'border-dashed border-amber-300 bg-amber-50/70 text-amber-900'
           }`}
-          title={occupiedTeacherIds.has(lesson.teacherId) ? '교사 배정됨' : '교사 미배정 가능'}
+          title={occupiedTeacherIds.has(lesson.teacherId) ? '교사 배정됨' : '교사 미배정/담임 가능'}
         >
           <option value="">교사 미정</option>
+          <option value={HOMEROOM_TEACHER_ID}>담임</option>
           {state.teachers.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name} ({t.subject === 'science' ? '과' : '체'})
@@ -700,7 +711,12 @@ export function PeriodBatchAssignModal({
                     >
                       <span>{u.classLabel}</span>
                       <span className="text-slate-500">
-                        {u.teacherId ? `${teacherMap.get(u.teacherId)?.name} ` : '교사 미정 '}({u.subject === 'science' ? '과' : '체'}) · {iv.startStr}
+                        {u.teacherId === HOMEROOM_TEACHER_ID
+                          ? '담임 '
+                          : u.teacherId
+                            ? `${teacherMap.get(u.teacherId)?.name} `
+                            : '교사 미정 '}
+                        ({u.subject === 'science' ? '과' : '체'}) · {iv.startStr}
                       </span>
                     </span>
                   );

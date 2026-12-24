@@ -4,6 +4,7 @@ import {
   Conflict,
   DAYS,
   DayOfWeek,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   PERIODS,
   PresenceState,
@@ -63,7 +64,7 @@ export function TeacherGridView({
   const lessonBySlot = useMemo(() => {
     const map = new Map<string, Lesson>();
     for (const l of state.lessons) {
-      if (!l.teacherId) continue;
+      if (!l.teacherId || l.teacherId === HOMEROOM_TEACHER_ID) continue;
       map.set(`${l.teacherId}:${l.day}:${l.period}`, l);
     }
     return map;
@@ -72,7 +73,7 @@ export function TeacherGridView({
   const hoursByTeacher = useMemo(() => {
     const map = new Map<string, number>();
     for (const l of state.lessons) {
-      if (!l.teacherId) continue;
+      if (!l.teacherId || l.teacherId === HOMEROOM_TEACHER_ID) continue;
       map.set(l.teacherId, (map.get(l.teacherId) ?? 0) + 1);
     }
     return map;
@@ -80,6 +81,10 @@ export function TeacherGridView({
 
   const unassignedTeacherCount = useMemo(
     () => state.lessons.filter((l) => !l.teacherId).length,
+    [state.lessons],
+  );
+  const homeroomLessonCount = useMemo(
+    () => state.lessons.filter((l) => l.teacherId === HOMEROOM_TEACHER_ID).length,
     [state.lessons],
   );
 
@@ -160,12 +165,18 @@ export function TeacherGridView({
         </div>
       </div>
 
-      {unassignedTeacherCount > 0 && (
+      {(unassignedTeacherCount > 0 || homeroomLessonCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
           <div className="flex items-center gap-2 font-semibold">
             <Users className="h-4 w-4 shrink-0 text-amber-700" />
             <span>
-              교사 미배정 수업 <strong>{unassignedTeacherCount}건</strong> — 학년-반 시간표는 유지되며, 학급별로 교사를 일괄 배정할 수 있습니다.
+              전담 미배정 <strong>{unassignedTeacherCount}건</strong>
+              {homeroomLessonCount > 0 && (
+                <>
+                  {' '}· 담임 담당 <strong className="text-indigo-800">{homeroomLessonCount}건</strong>
+                </>
+              )}{' '}
+              — 학급별·장소별(과학실 전담 / 교실 담임) 및 차시별로 교사를 배정할 수 있습니다.
             </span>
           </div>
           <button

@@ -5,6 +5,7 @@ import {
   GRADES,
   GradeNumber,
   GradeSchedule,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   PERIODS,
   RoomId,
@@ -14,8 +15,13 @@ import {
   TimetableState,
 } from './types.ts';
 
+export function isHomeroomTeacher(teacherId: string): boolean {
+  return teacherId === HOMEROOM_TEACHER_ID;
+}
+
 export function formatTeacherName(teacherId: string, teacherMap: Map<string, Teacher>): string {
   if (!teacherId) return '교사 미정';
+  if (teacherId === HOMEROOM_TEACHER_ID) return '담임';
   return teacherMap.get(teacherId)?.name ?? teacherId;
 }
 
@@ -358,10 +364,12 @@ export function detectConflicts(state: TimetableState): Conflict[] {
       }
     }
 
-    // 2. Teacher overlap check (real clock time) — skip unassigned teacherId === ''
+    // 2. Teacher overlap check (real clock time) — skip unassigned ('') and homeroom ('__homeroom__')
+    //    because each class has a distinct homeroom teacher; different specialist teachers may also
+    //    teach the same subject concurrently without conflict.
     const byTeacher = new Map<string, PositionedEntry[]>();
     for (const e of entries) {
-      if (!e.lesson.teacherId) continue;
+      if (!e.lesson.teacherId || e.lesson.teacherId === HOMEROOM_TEACHER_ID) continue;
       if (!byTeacher.has(e.lesson.teacherId)) byTeacher.set(e.lesson.teacherId, []);
       byTeacher.get(e.lesson.teacherId)!.push(e);
     }

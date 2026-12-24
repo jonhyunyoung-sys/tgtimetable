@@ -5,6 +5,7 @@ import {
   DAYS,
   DayOfWeek,
   GradeNumber,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   RoomId,
   SubjectType,
@@ -732,7 +733,9 @@ export function TimelineView({
                             setDragOverColId(null);
                           }}
                           onMouseEnter={() => {
-                            if (b.lesson.teacherId) setHoverTeacherId(b.lesson.teacherId);
+                            if (b.lesson.teacherId && b.lesson.teacherId !== HOMEROOM_TEACHER_ID) {
+                              setHoverTeacherId(b.lesson.teacherId);
+                            }
                             setHoveredBand({
                               startMin: b.startMin,
                               endMin: b.endMin,
@@ -773,7 +776,11 @@ export function TimelineView({
                             )}
                           </div>
                           <div className="mt-0.5 flex w-full items-center justify-between gap-1 text-[10px] leading-tight">
-                            <span className="truncate font-medium opacity-90">{teacher?.name ?? ''}</span>
+                            <span className="truncate font-medium opacity-90">
+                              {b.lesson.teacherId === HOMEROOM_TEACHER_ID
+                                ? '담임'
+                                : (teacher?.name ?? '')}
+                            </span>
                             <span className="shrink-0 font-mono text-[9px] opacity-65">
                               {b.startStr}~{b.endStr}
                             </span>
@@ -863,7 +870,11 @@ export function TimelineView({
                         </span>
                       </div>
                       <div className="mt-0.5 flex w-full items-center justify-between text-[10px] leading-tight">
-                        <span className="truncate font-medium">{teacher?.name ?? '교사 미정'}</span>
+                        <span className="truncate font-medium">
+                          {b.lesson.teacherId === HOMEROOM_TEACHER_ID
+                            ? '담임'
+                            : (teacher?.name ?? '교사 미정')}
+                        </span>
                         <span className="shrink-0 font-mono text-[9px] opacity-65">{b.startStr}</span>
                       </div>
                     </button>

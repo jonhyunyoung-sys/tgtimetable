@@ -5,6 +5,7 @@ import {
   DayOfWeek,
   GRADES,
   GradeNumber,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   PERIODS,
   RoomId,
@@ -199,6 +200,7 @@ export function LessonEditorModal({
 
   const handleTeacherChange = (newTeacherId: string) => {
     setTeacherId(newTeacherId);
+    if (!newTeacherId || newTeacherId === HOMEROOM_TEACHER_ID) return;
     const t = state.teachers.find((x) => x.id === newTeacherId);
     if (t) setSubject(t.subject);
   };
@@ -230,7 +232,12 @@ export function LessonEditorModal({
           ? '교실(일반)'
           : (state.rooms.find((r) => r.id === roomId)?.shortName ?? roomId);
 
-    const teacherLabel = selectedTeacher?.name ? `${selectedTeacher.name} ` : '';
+    const teacherLabel =
+      teacherId === HOMEROOM_TEACHER_ID
+        ? '담임 '
+        : selectedTeacher?.name
+          ? `${selectedTeacher.name} `
+          : '';
     const subjectLabel = subject === 'science' ? '과학' : '체육';
 
     if (!existing && doubleBlock && period < 6) {
@@ -673,8 +680,19 @@ export function LessonEditorModal({
           {/* Optional teacher assignment (last!) */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                담당 교사 <span className="font-normal text-slate-400">(선택 · 나중에 일괄 배정 가능)</span>
+              <label className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-600">
+                <span>
+                  담당 교사 <span className="font-normal text-slate-400">(다른 교사·담임 동시 진행 가능)</span>
+                </span>
+                {roomId === 'classroom' && subject === 'science' && teacherId !== HOMEROOM_TEACHER_ID && (
+                  <button
+                    type="button"
+                    onClick={() => setTeacherId(HOMEROOM_TEACHER_ID)}
+                    className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-200"
+                  >
+                    담임 지정
+                  </button>
+                )}
               </label>
               <select
                 value={teacherId}
@@ -682,6 +700,7 @@ export function LessonEditorModal({
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium focus:border-teal-500 focus:outline-none"
               >
                 <option value="">교사 미배정 (나중에 배정)</option>
+                <option value={HOMEROOM_TEACHER_ID}>담임교사 (각 반 담임 · 동시 진행 가능)</option>
                 {state.teachers.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name} ({t.subject === 'science' ? '과학' : '체육'})
@@ -709,7 +728,7 @@ export function LessonEditorModal({
                 onClick={() =>
                   onDelete(
                     existing.id,
-                    `${selectedTeacher?.name ?? ''} ${day} ${period}교시 ${existing.classLabel} 삭제`,
+                    `${existing.teacherId === HOMEROOM_TEACHER_ID ? '담임' : (selectedTeacher?.name ?? '')} ${day} ${period}교시 ${existing.classLabel} 삭제`,
                   )
                 }
                 className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"

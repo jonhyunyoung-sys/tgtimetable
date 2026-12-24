@@ -148,6 +148,34 @@ export function Plan2027BuilderModal({
                 className="h-4 w-4 accent-teal-600"
               />
             </label>
+
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-xs">
+              <span className="font-bold text-indigo-950">과학 교실(1h) 기본 교사</span>
+              <div className="flex items-center gap-1 rounded-md bg-white p-0.5 ring-1 ring-indigo-200">
+                {([
+                  ['homeroom', '담임교사 (2h 전담 + 1h 담임)'],
+                  ['unassigned', '전부 미정 (나중에 지정)'],
+                ] as const).map(([val, label]) => {
+                  const active = (config.classroomScienceTeacher ?? 'homeroom') === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() =>
+                        setConfig((prev) => ({ ...prev, classroomScienceTeacher: val }))
+                      }
+                      className={`rounded px-2 py-1 text-[11px] font-bold transition ${
+                        active
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Science lab vs classroom placement preset selector */}
@@ -194,7 +222,7 @@ export function Plan2027BuilderModal({
                 {stats.sciLabTotal} / {stats.sciClassroomTotal}h
               </div>
               <div className="text-[10px] font-semibold text-teal-700">
-                6교시 과학실 {stats.sciLabPeriod6Count}칸
+                6교시 과학실 {stats.sciLabPeriod6Count}칸 · 담임 {stats.homeroomLessonCount}h
               </div>
             </div>
 

@@ -3,6 +3,7 @@ import {
   DayOfWeek,
   GradeNumber,
   GradeSchedule,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   PERIODS,
   RoomId,
@@ -18,6 +19,8 @@ export type ScienceLabMode =
   | 'promote_grade5' // 2안(변형): 5학년 전원(9반) 과학실 3h
   | 'maximize_labs'; // 3안: 4·5학년 전원 과학실 3h (68/68 풀가동, 교실 10h 최소)
 
+export type ClassroomScienceTeacherMode = 'homeroom' | 'unassigned';
+
 export interface Plan2027Config {
   classCounts: {
     4: number;
@@ -26,6 +29,7 @@ export interface Plan2027Config {
   };
   includeGrade4Pe: boolean;
   scienceLabMode?: ScienceLabMode;
+  classroomScienceTeacher?: ClassroomScienceTeacherMode;
 }
 
 export const DEFAULT_PLAN_2027_CONFIG: Plan2027Config = {
@@ -36,6 +40,7 @@ export const DEFAULT_PLAN_2027_CONFIG: Plan2027Config = {
   },
   includeGrade4Pe: false,
   scienceLabMode: 'keep_classroom',
+  classroomScienceTeacher: 'homeroom',
 };
 
 export interface ClassPlanSummary {
@@ -53,6 +58,7 @@ export interface ClassPlanSummary {
 export interface Plan2027Stats {
   totalLessons: number;
   unassignedTeacherCount: number;
+  homeroomLessonCount: number;
   byClass: ClassPlanSummary[];
   sciLabTotal: number;
   sciClassroomTotal: number;
@@ -441,6 +447,9 @@ export function build2027Plan(
     { grade: 4, classes: g4Classes },
   ];
 
+  const classroomSciTeacherId =
+    (config.classroomScienceTeacher ?? 'homeroom') === 'homeroom' ? HOMEROOM_TEACHER_ID : '';
+
   for (const { grade, classes } of allSciGroups) {
     for (const classLabel of classes) {
       const remaining = Math.max(0, 3 - (labHoursMap.get(classLabel) ?? 0));
@@ -456,7 +465,7 @@ export function build2027Plan(
           for (const p of [1, 2, 3, 4, 5, 6]) {
             const cand: Lesson = {
               id: makePlanLessonId('science', classLabel, day, p, 'classroom'),
-              teacherId: '',
+              teacherId: classroomSciTeacherId,
               day,
               period: p,
               grade,
@@ -744,6 +753,7 @@ export function computePlan2027Stats(state: TimetableState): Plan2027Stats {
   }
 
   let unassignedTeacherCount = 0;
+  let homeroomLessonCount = 0;
   let sciLabTotal = 0;
   let sciClassroomTotal = 0;
   let sciLabPeriod6Count = 0;
@@ -751,6 +761,7 @@ export function computePlan2027Stats(state: TimetableState): Plan2027Stats {
 
   for (const l of state.lessons) {
     if (!l.teacherId) unassignedTeacherCount++;
+    else if (l.teacherId === HOMEROOM_TEACHER_ID) homeroomLessonCount++;
     const summary = ensureClass(l.grade, l.classLabel);
     summary.totalLessons++;
     if (l.subject === 'science') {
@@ -817,6 +828,7 @@ export function computePlan2027Stats(state: TimetableState): Plan2027Stats {
   return {
     totalLessons: state.lessons.length,
     unassignedTeacherCount,
+    homeroomLessonCount,
     byClass,
     sciLabTotal,
     sciClassroomTotal,

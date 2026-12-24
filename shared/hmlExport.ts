@@ -1,4 +1,13 @@
-import { DAYS, DayOfWeek, GRADES, Lesson, PERIODS, SpecialRoom, TimetableState } from './types.ts';
+import {
+  DAYS,
+  DayOfWeek,
+  GRADES,
+  HOMEROOM_TEACHER_ID,
+  Lesson,
+  PERIODS,
+  SpecialRoom,
+  TimetableState,
+} from './types.ts';
 import { buildRealTimeBlocks, getLessonInterval, getLessonTimeBlockId } from './conflicts.ts';
 import { WEEKTABLE_HEAD_XML, WEEKTABLE_SECDEF_XML, WEEKTABLE_TAIL_XML } from './hmlTemplate.ts';
 
@@ -120,7 +129,12 @@ function formatLessonLine(
   roomMap: Map<string, SpecialRoom>,
 ): string {
   const sub = lesson.subject === 'science' ? '과학' : '체육';
-  const tName = lesson.teacherId ? (teacherMap.get(lesson.teacherId) ?? '') : '';
+  const tName =
+    lesson.teacherId === HOMEROOM_TEACHER_ID
+      ? '담임'
+      : lesson.teacherId
+        ? (teacherMap.get(lesson.teacherId) ?? '')
+        : '';
   const rName =
     lesson.roomId === 'classroom'
       ? '교실'
@@ -283,16 +297,26 @@ export function buildHmlCards(state: TimetableState, options: HmlExportOptions):
           const code = getShortRoomCode(rid, roomMap);
           if (rid === 'classroom') {
             const labels = rLessons.map((l) => {
-              const tName =
-                options.showTeacher && l.teacherId ? teacherMap.get(l.teacherId) ?? '' : '';
+              const tName = options.showTeacher
+                ? l.teacherId === HOMEROOM_TEACHER_ID
+                  ? '담임'
+                  : l.teacherId
+                    ? teacherMap.get(l.teacherId) ?? ''
+                    : ''
+                : '';
               const sTag = options.showSubject ? (l.subject === 'science' ? '과' : '체') : '';
               return `${l.classLabel}${sTag}${tName ? `/${tName}` : ''}`;
             });
             lines.push(`${code}: ${labels.join('·')}`);
           } else {
             const labels = rLessons.map((l) => {
-              const tName =
-                options.showTeacher && l.teacherId ? ` ${teacherMap.get(l.teacherId) ?? ''}` : '';
+              const tName = options.showTeacher
+                ? l.teacherId === HOMEROOM_TEACHER_ID
+                  ? ' 담임'
+                  : l.teacherId
+                    ? ` ${teacherMap.get(l.teacherId) ?? ''}`
+                    : ''
+                : '';
               return `${l.classLabel}${tName}`;
             });
             lines.push(`${code} ${labels.join('·')}`);

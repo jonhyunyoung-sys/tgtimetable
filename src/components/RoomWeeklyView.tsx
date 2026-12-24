@@ -15,6 +15,7 @@ import {
   DAYS,
   DayOfWeek,
   GradeNumber,
+  HOMEROOM_TEACHER_ID,
   Lesson,
   PresenceState,
   RoomId,
@@ -376,9 +377,12 @@ export function RoomWeeklyView({
       setDragLesson(null);
       return;
     }
-    const tName = dragLesson.teacherId
-      ? (teacherMap.get(dragLesson.teacherId)?.name ?? '')
-      : '교사 미정';
+    const tName =
+      dragLesson.teacherId === HOMEROOM_TEACHER_ID
+        ? '담임'
+        : dragLesson.teacherId
+          ? (teacherMap.get(dragLesson.teacherId)?.name ?? '')
+          : '교사 미정';
     const rName =
       targetRoomId === 'classroom'
         ? '교실(일반)'
@@ -869,7 +873,7 @@ export function RoomWeeklyView({
                                               setDragOverCell(null);
                                             }}
                                             onClick={() => onEditLesson(l)}
-                                            title={`${room.name} · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
+                                            title={`${room.name} · ${l.classLabel} ${l.teacherId === HOMEROOM_TEACHER_ID ? '담임' : (t?.name ?? '교사 미배정')} (${iv.startStr}~${iv.endStr})`}
                                             className={`flex w-full cursor-grab items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 active:cursor-grabbing ${
                                               hasErr
                                                 ? 'bg-rose-100 font-bold text-rose-900 ring-1 ring-rose-400'
@@ -882,9 +886,9 @@ export function RoomWeeklyView({
                                           >
                                             <span className="truncate font-extrabold">
                                               {l.classLabel}
-                                              {t?.name && (
+                                              {(l.teacherId === HOMEROOM_TEACHER_ID || t?.name) && (
                                                 <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
-                                                  {t.name}
+                                                  {l.teacherId === HOMEROOM_TEACHER_ID ? '담임' : t?.name}
                                                 </span>
                                               )}
                                             </span>
@@ -959,7 +963,7 @@ export function RoomWeeklyView({
                                         setDragOverCell(null);
                                       }}
                                       onClick={() => onEditLesson(l)}
-                                      title={`교실(${isSci ? '과학' : '체육'}) · ${l.classLabel} ${t?.name ?? '교사 미배정'} (${iv.startStr}~${iv.endStr})`}
+                                      title={`교실(${isSci ? '과학' : '체육'}) · ${l.classLabel} ${l.teacherId === HOMEROOM_TEACHER_ID ? '담임' : (t?.name ?? '교사 미배정')} (${iv.startStr}~${iv.endStr})`}
                                       className={`flex w-full cursor-grab items-center justify-between gap-0.5 rounded px-1 py-0 text-left text-[9.5px] leading-[14px] transition hover:opacity-90 active:cursor-grabbing ${
                                         isSci
                                           ? 'bg-teal-50 text-teal-950'
@@ -977,9 +981,9 @@ export function RoomWeeklyView({
                                           {isSci ? '과' : '체'}
                                         </span>
                                         <span className="truncate">{l.classLabel}</span>
-                                        {t?.name && (
+                                        {(l.teacherId === HOMEROOM_TEACHER_ID || t?.name) && (
                                           <span className="ml-0.5 text-[8.5px] font-medium opacity-75">
-                                            {t.name}
+                                            {l.teacherId === HOMEROOM_TEACHER_ID ? '담임' : t?.name}
                                           </span>
                                         )}
                                       </span>
@@ -1246,7 +1250,7 @@ export function RoomWeeklyView({
                                           ) : null}
                                         </div>
                                         <span className="truncate text-[9px] opacity-80">
-                                          {t?.name ?? '교사 미정'}
+                                          {l.teacherId === HOMEROOM_TEACHER_ID ? '담임' : (t?.name ?? '교사 미정')}
                                         </span>
                                       </button>
                                     );
@@ -1434,7 +1438,7 @@ export function RoomWeeklyView({
                                       <span className="font-mono text-[8px] opacity-65">{iv.startStr}</span>
                                     </div>
                                     <span className="truncate text-[9px] opacity-80">
-                                      {t?.name ?? '교사 미정'}
+                                      {l.teacherId === HOMEROOM_TEACHER_ID ? '담임' : (t?.name ?? '교사 미정')}
                                     </span>
                                   </button>
                                 );

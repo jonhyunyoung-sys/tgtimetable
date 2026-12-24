@@ -20,7 +20,7 @@ import {
 } from './seed2026.ts';
 import { applyAction } from './reducer.ts';
 import { DEFAULT_PLAN_2027_CONFIG, build2027Plan, computePlan2027Stats } from './plan2027.ts';
-import { Lesson, TimetableState } from './types.ts';
+import { HOMEROOM_TEACHER_ID, Lesson, TimetableState } from './types.ts';
 
 function makeEmptyState(lessons: Lesson[]): TimetableState {
   return {
@@ -207,14 +207,15 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(counts.get('t-kim')).toBe(21);
   });
 
-  it('createInitialState defaults to 2027 class counts (6:10, 5:9, 4:7) and 135 conflict-free lessons', () => {
+  it('createInitialState defaults to 2027 class counts (6:10, 5:9, 4:7) and 135 conflict-free lessons with homeroom classroom science', () => {
     const initial = createInitialState();
     expect(initial.year).toBe(2027);
     expect(initial.schedules[6].classCount).toBe(10);
     expect(initial.schedules[5].classCount).toBe(9);
     expect(initial.schedules[4].classCount).toBe(7);
     expect(initial.lessons).toHaveLength(135);
-    expect(initial.lessons.every((l) => l.teacherId === '')).toBe(true);
+    expect(initial.lessons.filter((l) => l.roomId === 'classroom').every((l) => l.teacherId === HOMEROOM_TEACHER_ID)).toBe(true);
+    expect(initial.lessons.filter((l) => l.roomId !== 'classroom').every((l) => l.teacherId === '')).toBe(true);
     expect(detectConflicts(initial)).toHaveLength(0);
   });
 
@@ -544,9 +545,11 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(plan.schedules[5].classCount).toBe(9);
     expect(plan.schedules[4].classCount).toBe(7);
 
-    // Every generated lesson starts with unassigned teacher
-    expect(plan.lessons.every((l) => l.teacherId === '')).toBe(true);
-    expect(stats.unassignedTeacherCount).toBe(plan.lessons.length);
+    // Classroom science defaults to homeroom teacher; special-room lessons start unassigned
+    expect(plan.lessons.filter((l) => l.roomId === 'classroom').every((l) => l.teacherId === HOMEROOM_TEACHER_ID)).toBe(true);
+    expect(plan.lessons.filter((l) => l.roomId !== 'classroom').every((l) => l.teacherId === '')).toBe(true);
+    expect(stats.homeroomLessonCount).toBe(26);
+    expect(stats.unassignedTeacherCount).toBe(109);
 
     // Zero errors and zero warnings
     expect(conflicts.filter((c) => c.severity === 'error')).toHaveLength(0);
@@ -636,5 +639,50 @@ describe('Real-clock bell schedule conflict engine', () => {
         expect(distinctClassroomPeriods.size).toBeGreaterThanOrEqual(4);
       }
     }
+  });
+
+  it('allows concurrent homeroom and different-specialist same-subject classes while blocking same-teacher overlaps', () => {
+    const state = makeEmptyState([
+      { id: 'h1', teacherId: HOMEROOM_TEACHER_ID, day: '월', period: 1, grade: 5, classLabel: '5-1', subject: 'science', roomId: 'classroom' },
+      { id: 'h2', teacherId: HOMEROOM_TEACHER_ID, day: '월', period: 1, grade: 5, classLabel: '5-2', subject: 'science', roomId: 'classroom' },
+      { id: 's1', teacherId: 't-yoon', day: '월', period: 1, grade: 6, classLabel: '6-1', subject: 'science', roomId: 'sci-1' },
+      { id: 's2', teacherId: 't-oh', day: '월', period: 1, grade: 5, classLabel: '5-3', subject: 'science', roomId: 'sci-2' },
+    ]);
+    // Different teachers (including distinct homeroom teachers) teaching science simultaneously => 0 conflicts
+    expect(detectConflicts(state)).toHaveLength(0);
+
+    // Same class concurrently with homeroom + specialist => class_overlap blocked
+    const dupClass: Lesson = {
+      id: 'dc',
+      teacherId: 't-lee',
+      day: '월',
+      period: 1,
+      grade: 5,
+      classLabel: '5-1',
+      subject: 'pe',
+      roomId: 'gym-1',
+    };
+    expect(checkLessonPlacement(state, [dupClass], []).blocking.some((c) => c.type === 'class_overlap')).toBe(true);
+
+    // Same specialist teacher teaching two classes concurrently => teacher_overlap blocked
+    const dupTeacher: Lesson = {
+      id: 'dt',
+      teacherId: 't-oh',
+      day: '월',
+      period: 1,
+      grade: 6,
+      classLabel: '6-2',
+      subject: 'science',
+      roomId: 'classroom',
+    };
+    expect(checkLessonPlacement(state, [dupTeacher], []).blocking.some((c) => c.type === 'teacher_overlap')).toBe(true);
+
+    // classroomScienceTeacher: 'unassigned' leaves all lessons with ''
+    const allUnassigned = build2027Plan(createInitialState(), {
+      ...DEFAULT_PLAN_2027_CONFIG,
+      classroomScienceTeacher: 'unassigned',
+    });
+    expect(allUnassigned.lessons.every((l) => l.teacherId === '')).toBe(true);
+    expect(computePlan2027Stats(allUnassigned).homeroomLessonCount).toBe(0);
   });
 });
