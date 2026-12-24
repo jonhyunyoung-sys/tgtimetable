@@ -10,6 +10,7 @@ import {
   TimetableState,
 } from './types.ts';
 import { getLessonInterval, getRoomAvailability } from './conflicts.ts';
+import { DEFAULT_PLAN_2027_CONFIG, build2027Plan } from './plan2027.ts';
 
 export const DEFAULT_ROOMS: SpecialRoom[] = [
   {
@@ -469,20 +470,20 @@ export function create2026AssignedState(): TimetableState {
 
 export function createInitialState(): TimetableState {
   const base: TimetableState = {
-    title: '2027학년도 퇴계초 특별실·전담 시간표',
+    title: '퇴계초 2027학년도 특별실 시간표 (학급 우선 편성)',
     year: 2027,
     updatedAt: new Date().toISOString(),
     schedules: cloneSchedules(DEFAULT_SCHEDULES),
     rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
     teachers: DEFAULT_TEACHERS_2026.map((t) => ({ ...t })),
-    lessons: build2026Lessons(),
+    lessons: [],
     memos: [
       {
-        id: 'm-init-1',
+        id: 'm-init-2027',
         authorName: '안내',
         authorColor: '#0D9488',
-        tag: '과학실',
-        text: '과학실 우선권 기준: 과학실1(윤원진·김옥주), 과학실2 1순위(오현영), 과학실2 2순위(하윤진: 오전 교실 / 오후 과학실2). 5~6학년 4교시(11:30~12:10)와 4학년 4교시(12:20~13:00)는 10분 여유로 충돌 없습니다.',
+        tag: '전체',
+        text: '2027 학급 우선 편성 기준: 6학년 10반, 5학년 9반, 4학년 7반 (교사 미배정). 과학은 주 3회(5·6학년 과학실 2연강+교실 1, 4학년 과학실 빈 시간 공평 배분+교실), 체육은 5·6학년 주 3회(체육관 2+풋살장 1 단독 우선, 4학년 추후 결정).',
         createdAt: new Date().toISOString(),
         resolved: false,
       },
@@ -498,5 +499,5 @@ export function createInitialState(): TimetableState {
     ],
   };
 
-  return autoAssignRooms(base, true);
+  return build2027Plan(base, DEFAULT_PLAN_2027_CONFIG);
 }

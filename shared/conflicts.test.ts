@@ -207,10 +207,15 @@ describe('Real-clock bell schedule conflict engine', () => {
     expect(counts.get('t-kim')).toBe(21);
   });
 
-  it('autoAssignRooms assigns all 132 lessons cleanly with 0 errors and 0 unassigned', () => {
+  it('createInitialState defaults to 2027 class counts (6:10, 5:9, 4:7) and 135 conflict-free lessons', () => {
     const initial = createInitialState();
-    const conflicts = detectConflicts(initial);
-    expect(conflicts).toHaveLength(0);
+    expect(initial.year).toBe(2027);
+    expect(initial.schedules[6].classCount).toBe(10);
+    expect(initial.schedules[5].classCount).toBe(9);
+    expect(initial.schedules[4].classCount).toBe(7);
+    expect(initial.lessons).toHaveLength(135);
+    expect(initial.lessons.every((l) => l.teacherId === '')).toBe(true);
+    expect(detectConflicts(initial)).toHaveLength(0);
   });
 
   it('matches actual Google Sheet 2026 2학기 rooms and science lab priorities with 0 errors/warnings', () => {
